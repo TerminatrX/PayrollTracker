@@ -58,6 +58,39 @@ namespace PayrollManager.Domain.Migrations
                     b.ToTable("CompanySettings");
                 });
 
+            modelBuilder.Entity("PayrollManager.Domain.Models.EarningLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Hours")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PayStubId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Rate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PayStubId");
+
+                    b.ToTable("EarningLines");
+                });
+
             modelBuilder.Entity("PayrollManager.Domain.Models.Employee", b =>
                 {
                     b.Property<int>("Id")
@@ -172,6 +205,17 @@ namespace PayrollManager.Domain.Migrations
                     b.ToTable("PayStubs");
                 });
 
+            modelBuilder.Entity("PayrollManager.Domain.Models.EarningLine", b =>
+                {
+                    b.HasOne("PayrollManager.Domain.Models.PayStub", "PayStub")
+                        .WithMany("EarningLines")
+                        .HasForeignKey("PayStubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PayStub");
+                });
+
             modelBuilder.Entity("PayrollManager.Domain.Models.PayStub", b =>
                 {
                     b.HasOne("PayrollManager.Domain.Models.Employee", "Employee")
@@ -199,6 +243,11 @@ namespace PayrollManager.Domain.Migrations
             modelBuilder.Entity("PayrollManager.Domain.Models.PayRun", b =>
                 {
                     b.Navigation("PayStubs");
+                });
+
+            modelBuilder.Entity("PayrollManager.Domain.Models.PayStub", b =>
+                {
+                    b.Navigation("EarningLines");
                 });
 #pragma warning restore 612, 618
         }
