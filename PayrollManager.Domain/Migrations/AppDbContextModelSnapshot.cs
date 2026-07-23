@@ -178,6 +178,9 @@ namespace PayrollManager.Domain.Migrations
                     b.Property<string>("AvatarUrl")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("City")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("DefaultHoursPerPeriod")
                         .HasColumnType("INTEGER");
 
@@ -223,7 +226,22 @@ namespace PayrollManager.Domain.Migrations
                     b.Property<decimal>("OtherDeductionsPerPeriod")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PostalCode")
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal>("PreTax401kPercent")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SsnEncrypted")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SsnLast4")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StreetAddress")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("TerminationDate")
