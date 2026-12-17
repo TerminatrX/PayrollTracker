@@ -22,6 +22,7 @@ public sealed record PayRunDraftInput
 public sealed record PayRunEmployeeInputDto
 {
     public int EmployeeId { get; init; }
+    public decimal[]? WorkweekHours { get; init; }
     public decimal RegularHours { get; init; }
     public decimal OvertimeHours { get; init; }
     public decimal BonusAmount { get; init; }
@@ -29,16 +30,28 @@ public sealed record PayRunEmployeeInputDto
     public string? BonusDescription { get; init; }
     public string? CommissionDescription { get; init; }
 
-    public PayRunEmployeeInput ToDomain() => new()
+    public PayRunEmployeeInput ToDomain(PayRunDraftInput draft)
     {
-        EmployeeId = EmployeeId,
-        RegularHours = RegularHours,
-        OvertimeHours = OvertimeHours,
-        BonusAmount = BonusAmount,
-        CommissionAmount = CommissionAmount,
-        BonusDescription = BonusDescription,
-        CommissionDescription = CommissionDescription
-    };
+        var hours = (Regular: RegularHours, Overtime: OvertimeHours);
+        if (WorkweekHours is { } weeks)
+        {
+            if (weeks.Length is < 1 or > 2 || weeks.Length * 7 != (draft.PeriodEnd.Date - draft.PeriodStart.Date).Days + 1 ||
+                weeks.Any(h => h is < 0 or > 168) || RegularHours != 0 || OvertimeHours != 0)
+                throw new PayRunPostingException("Enter one total per complete workweek, between 0 and 168 hours.");
+            hours = FlsaOvertime.SplitByWorkweek(weeks);
+        }
+
+        return new PayRunEmployeeInput
+        {
+            EmployeeId = EmployeeId,
+            RegularHours = hours.Regular,
+            OvertimeHours = hours.Overtime,
+            BonusAmount = BonusAmount,
+            CommissionAmount = CommissionAmount,
+            BonusDescription = BonusDescription,
+            CommissionDescription = CommissionDescription
+        };
+    }
 }
 
 public sealed record PreviewPayRunRequest
@@ -89,6 +102,11 @@ public sealed record PayRunLineDto
 {
     public int EmployeeId { get; init; }
     public string EmployeeName { get; init; } = string.Empty;
+    public decimal FederalTax { get; init; }
+    public decimal StateTax { get; init; }
+    public decimal SocialSecurity { get; init; }
+    public decimal Medicare { get; init; }
+    public decimal? PreviousNet { get; init; }
     public decimal HoursWorked { get; init; }
     public decimal GrossPay { get; init; }
     public decimal PreTaxDeductions { get; init; }
@@ -101,6 +119,11 @@ public sealed record PayRunLineDto
     {
         EmployeeId = l.EmployeeId,
         EmployeeName = l.EmployeeName,
+        FederalTax = l.FederalTax,
+        StateTax = l.StateTax,
+        SocialSecurity = l.SocialSecurity,
+        Medicare = l.Medicare,
+        PreviousNet = l.PreviousNet,
         HoursWorked = l.HoursWorked,
         GrossPay = l.GrossPay,
         PreTaxDeductions = l.PreTaxDeductions,

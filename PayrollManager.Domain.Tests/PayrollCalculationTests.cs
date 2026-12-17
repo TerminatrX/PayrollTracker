@@ -50,6 +50,7 @@ public class PayrollCalculationTests
 
     private static async Task<Employee> AddEmployeeAsync(AppDbContext db, Employee employee)
     {
+        employee.State = "IL";
         db.Employees.Add(employee);
         await db.SaveChangesAsync();
         return employee;

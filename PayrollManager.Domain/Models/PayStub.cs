@@ -4,6 +4,7 @@ public class PayStub
 {
     public int Id { get; set; }
 
+    public string? StatementSnapshot { get; set; }
     public int EmployeeId { get; set; }
 
     public Employee? Employee { get; set; }

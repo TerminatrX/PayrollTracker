@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using PayrollManager.Domain.Data;
 using PayrollManager.Domain.Models;
+using PayrollManager.Domain.Services.Tax;
 
 namespace PayrollManager.Domain.Services;
 
@@ -21,6 +22,10 @@ public sealed record PayRunEmployeeInput
 
 public enum PayRunWarningCode
 {
+    EmploymentDates,
+    TaxProfile,
+    InvalidEarnings,
+    OvertimeReview,
     ZeroHours,
     NegativeNetPay,
     MissingCompensation,
@@ -45,6 +50,11 @@ public sealed record PayRunLine
 {
     public required int EmployeeId { get; init; }
     public required string EmployeeName { get; init; }
+    public decimal FederalTax { get; init; }
+    public decimal StateTax { get; init; }
+    public decimal SocialSecurity { get; init; }
+    public decimal Medicare { get; init; }
+    public decimal? PreviousNet { get; init; }
     public decimal HoursWorked { get; init; }
     public decimal GrossPay { get; init; }
     public decimal PreTaxDeductions { get; init; }
@@ -116,7 +126,7 @@ public sealed class PayRunPostingException : InvalidOperationException
 public class PayRunService
 {
     /// <summary>Bumped when a change alters computed amounts, so history stays interpretable.</summary>
-    public const string EngineVersion = "2.0-pub15t-il";
+    public const string EngineVersion = "3.0-2026.12-il";
 
     private readonly AppDbContext _dbContext;
     private readonly PayrollService _payrollService;
@@ -191,6 +201,22 @@ public class PayRunService
 
             AddEmployeeWarnings(employee, input, draft, warnings);
 
+            if (StateWithholding.Blocker(employee, draft.PayDate) is { } problem)
+            {
+                warnings.Add(new(PayRunWarningCode.TaxProfile, $"{employee.FullName}: {problem}", true, employee.Id));
+                continue;
+            }
+
+            var prior = await _dbContext.PayStubs.AsNoTracking()
+                .Where(p => p.EmployeeId == employee.Id && p.PayRun!.Status == PayRunStatus.Posted &&
+                            p.PayRun.PayDate.Year == draft.PayDate.Year)
+                .OrderByDescending(p => p.PayRun!.PayDate).ThenByDescending(p => p.PayRunId)
+                .Select(p => new { p.NetPay, p.PayRun!.PayDate })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (prior?.PayDate > draft.PayDate)
+                warnings.Add(new(PayRunWarningCode.EmploymentDates,
+                    $"{employee.FullName} has a later posted check this year. Resolve it before backdating payroll.", true, employee.Id));
+
             var preview = await _payrollService.PreviewPayStubAsync(
                 employee,
                 draft,
@@ -214,6 +240,13 @@ public class PayRunService
                     employee.Id));
             }
 
+            if (prior is { NetPay: > 0 } && Math.Abs(preview.NetPay - prior.NetPay) >= prior.NetPay * .25m)
+                warnings.Add(new(PayRunWarningCode.LargePayChange,
+                    $"{employee.FullName}’s net pay changed by at least 25% since the last check.", false, employee.Id));
+            if (StateWithholding.IsExempt(employee, draft.PayDate))
+                warnings.Add(new(PayRunWarningCode.TaxProfile,
+                    $"{employee.FullName} is exempt under IL-W-5-NR. Confirm {employee.State} withholding is handled separately.", false, employee.Id));
+
             var preTax = preview.GrossPay - (preview.TaxFederal + preview.TaxState +
                                              preview.TaxSocialSecurity + preview.TaxMedicare +
                                              preview.PostTaxDeductions + preview.NetPay);
@@ -222,6 +255,11 @@ public class PayRunService
             {
                 EmployeeId = employee.Id,
                 EmployeeName = employee.FullName,
+                FederalTax = preview.TaxFederal,
+                StateTax = preview.TaxState,
+                SocialSecurity = preview.TaxSocialSecurity,
+                Medicare = preview.TaxMedicare,
+                PreviousNet = prior?.NetPay,
                 HoursWorked = input.RegularHours + input.OvertimeHours,
                 GrossPay = preview.GrossPay,
                 PreTaxDeductions = preTax,
@@ -261,7 +299,7 @@ public class PayRunService
             Lines = lines,
             Totals = totals,
             Warnings = warnings,
-            CalculationHash = ComputeHash(draft, lines)
+            CalculationHash = ComputeHash(draft, lines, inputs)
         };
     }
 
@@ -281,6 +319,8 @@ public class PayRunService
         string? postedBy = null,
         CancellationToken cancellationToken = default)
     {
+        // Serialize the recheck with the write, including other instances of the application.
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
         var preview = await PreviewAsync(draft, inputs, cancellationToken);
 
         if (!string.Equals(preview.CalculationHash, expectedCalculationHash, StringComparison.Ordinal))
@@ -299,8 +339,6 @@ public class PayRunService
                 blockers);
         }
 
-        // One transaction: the run and every stub commit together, or nothing does.
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
@@ -378,6 +416,7 @@ public class PayRunService
             throw new ArgumentException("A void requires a reason - it is a permanent audit record.", nameof(reason));
         }
 
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
         var payRun = await _dbContext.PayRuns
             .FirstOrDefaultAsync(p => p.Id == payRunId, cancellationToken)
             ?? throw new PayRunPostingException($"Pay run {payRunId} was not found.");
@@ -388,7 +427,13 @@ public class PayRunService
                 $"Only a posted pay run can be voided; run {payRunId} is {payRun.Status}.");
         }
 
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        // A later check can depend on this run's wage caps and YTD amounts.
+        var affected = _dbContext.PayStubs.Where(s => s.PayRunId == payRunId).Select(s => s.EmployeeId);
+        if (await _dbContext.PayStubs.AnyAsync(s => affected.Contains(s.EmployeeId) &&
+            s.PayRun!.Status == PayRunStatus.Posted && s.PayRun.PayDate.Year == payRun.PayDate.Year &&
+            (s.PayRun.PayDate > payRun.PayDate ||
+             (s.PayRun.PayDate == payRun.PayDate && s.PayRunId > payRunId)), cancellationToken))
+            throw new PayRunPostingException("A later check uses this run’s wage history. Review dependent checks before voiding.");
 
         try
         {
@@ -442,6 +487,21 @@ public class PayRunService
     private static void AddEmployeeWarnings(
         Employee employee, PayRunEmployeeInput input, PayRunDraft draft, List<PayRunWarning> warnings)
     {
+        if (employee.HireDate?.Date > draft.PeriodEnd.Date || employee.HireDate?.Date > draft.PayDate.Date)
+            warnings.Add(new(PayRunWarningCode.EmploymentDates,
+                $"{employee.FullName} has not started work for this period.", true, employee.Id));
+        else if (employee.HireDate?.Date > draft.PeriodStart.Date || employee.TerminationDate?.Date < draft.PeriodEnd.Date)
+            warnings.Add(new(PayRunWarningCode.EmploymentDates,
+                $"{employee.FullName} worked a partial period. Review hours and any salary proration.", false, employee.Id));
+
+        if (input.OvertimeHours > 0 && (input.CommissionAmount > 0 || input.BonusAmount > 0))
+            warnings.Add(new(PayRunWarningCode.OvertimeReview,
+                $"{employee.FullName} has additional earnings and overtime. Review any regular-rate adjustment separately before posting.", false, employee.Id));
+
+        if (input.RegularHours < 0 || input.OvertimeHours < 0 || input.BonusAmount < 0 || input.CommissionAmount < 0)
+            warnings.Add(new(PayRunWarningCode.InvalidEarnings,
+                $"{employee.FullName} has negative hours or earnings.", true, employee.Id));
+
         if (employee.TerminationDate is { } terminated && terminated < draft.PeriodStart)
         {
             warnings.Add(new PayRunWarning(
@@ -465,7 +525,7 @@ public class PayRunService
             warnings.Add(new PayRunWarning(
                 PayRunWarningCode.NoW4OnFile,
                 $"No Form W-4 is on file for {employee.FullName}; withholding uses defaults " +
-                "(Single, no adjustments). An employer is required to hold a signed W-4.",
+                "under IRS Publication 15. Review the employee’s certificate.",
                 BlocksPosting: false,
                 employee.Id));
         }
@@ -505,7 +565,7 @@ public class PayRunService
     /// Hashes the period and every per-employee amount. Any change to what would be paid
     /// produces a different hash, which is what makes the post-time comparison meaningful.
     /// </summary>
-    private static string ComputeHash(PayRunDraft draft, IReadOnlyList<PayRunLine> lines)
+    private static string ComputeHash(PayRunDraft draft, IReadOnlyList<PayRunLine> lines, IReadOnlyList<PayRunEmployeeInput> inputs)
     {
         var builder = new StringBuilder();
         var invariant = CultureInfo.InvariantCulture;
@@ -515,10 +575,16 @@ public class PayRunService
                .Append(draft.PayDate.ToString("O", invariant)).Append('|')
                .Append(EngineVersion).Append('\n');
 
+        builder.Append(System.Text.Json.JsonSerializer.Serialize(inputs.OrderBy(i => i.EmployeeId)));
+
         // Ordered by employee so the hash does not depend on input sequence.
         foreach (var line in lines.OrderBy(l => l.EmployeeId))
         {
             builder.Append(line.EmployeeId).Append('|')
+                   .Append(line.FederalTax.ToString("F2", invariant)).Append('|')
+                   .Append(line.StateTax.ToString("F2", invariant)).Append('|')
+                   .Append(line.SocialSecurity.ToString("F2", invariant)).Append('|')
+                   .Append(line.Medicare.ToString("F2", invariant)).Append('|')
                    .Append(line.GrossPay.ToString("F2", invariant)).Append('|')
                    .Append(line.TotalTaxes.ToString("F2", invariant)).Append('|')
                    .Append(line.PostTaxDeductions.ToString("F2", invariant)).Append('|')

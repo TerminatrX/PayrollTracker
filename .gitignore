@@ -162,3 +162,9 @@ apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/icons/
 # Published sidecar staged by scripts/bundle-sidecar.mjs before `tauri build`.
 apps/desktop/src-tauri/binaries/
+
+# Local payroll and SQLite side files
+*.db
+*.db-*
+*.sqlite*
+Backups/

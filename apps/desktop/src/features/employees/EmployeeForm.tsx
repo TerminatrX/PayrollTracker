@@ -171,7 +171,7 @@ export function EmployeeForm({
               <Field label="City" htmlFor="city" error={errors.city?.message}>
                 <TextInput id="city" placeholder="Chicago" {...register("city")} />
               </Field>
-              <Field label="State" htmlFor="state" error={errors.state?.message}>
+              <Field label="Resident state" htmlFor="state" error={errors.state?.message}>
                 <TextInput id="state" placeholder="IL" maxLength={2} {...register("state")} />
               </Field>
               <Field label="ZIP Code" htmlFor="postalCode" error={errors.postalCode?.message}>
@@ -331,11 +331,12 @@ export function EmployeeForm({
             <Card className="p-4">
               <Checkbox
                 label="Signed Form W-4 on file"
-                description="An employer is required to hold a signed W-4. Until this is checked, withholding uses defaults and pay runs will warn."
+                description="Until checked, federal withholding uses IRS defaults and ignores any saved adjustments."
                 {...register("w4OnFile")}
               />
             </Card>
 
+            <fieldset disabled={!watch("w4OnFile")} className="flex flex-col gap-4 disabled:opacity-55">
             <div className="grid grid-cols-2 gap-4">
               <Field label="Step 1(c) — Filing Status" htmlFor="filingStatus">
                 <Select id="filingStatus" {...register("filingStatus")}>
@@ -415,15 +416,28 @@ export function EmployeeForm({
                 {...register("w4MultipleJobsChecked")}
               />
             </Card>
+            </fieldset>
           </section>
 
           {/* ── Illinois IL-W-4 ────────────────────────────────────── */}
           <section className="flex flex-col gap-4">
             <SectionHeading
-              title="Illinois Form IL-W-4"
-              description="Illinois withholds a flat 4.95% after allowances (Booklet IL-700-T)."
+              title="State withholding"
+              description="Illinois worksites only. Confirm the employee’s home state above and where they actually work."
             />
 
+            <Card className="grid grid-cols-2 gap-4 p-4">
+              <Field label="Work state" htmlFor="workState" error={errors.workState?.message}>
+                <TextInput id="workState" maxLength={2} placeholder="IL" {...register("workState")} />
+              </Field>
+              <Field label="IL-W-5-NR effective date" htmlFor="ilReciprocityFrom" error={errors.ilReciprocityFrom?.message}>
+                <TextInput type="date" id="ilReciprocityFrom" {...register("ilReciprocityFrom")} />
+              </Field>
+              <p className="col-span-2 text-xs text-on-surface-variant">
+                Enter a date only for a signed reciprocal exemption from an IA, KY, MI or WI resident.
+                Confirm any home-state obligations separately. This app computes Illinois withholding only.
+              </p>
+            </Card>
             <div className="grid grid-cols-2 gap-4">
               <Field
                 label="Line 1 — Basic Allowances"
@@ -453,6 +467,24 @@ export function EmployeeForm({
                   invalid={!!errors.ilAdditionalAllowances}
                   {...register("ilAdditionalAllowances")}
                 />
+              </Field>
+              <Field label="IL-W-4 Line 3 · Extra per check ($)" htmlFor="ilExtraWithholding" error={errors.ilExtraWithholding?.message}>
+                <NumberInput id="ilExtraWithholding" min="0" step="0.01" {...register("ilExtraWithholding")} />
+              </Field>
+            </div>
+          </section>
+          <section className="flex flex-col gap-4">
+            <SectionHeading title="401(k) catch-up" description="Select a year only after the plan administrator confirms pre-tax eligibility and prior-year wages. Leave off for Roth-only contributions." />
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Birth year" htmlFor="birthYear" error={errors.birthYear?.message}>
+                <TextInput id="birthYear" inputMode="numeric" maxLength={4} {...register("birthYear")} />
+              </Field>
+              <Field label="Pre-tax catch-up approved for" htmlFor="preTaxCatchUpYear" error={errors.preTaxCatchUpYear?.message}>
+                <Select id="preTaxCatchUpYear" {...register("preTaxCatchUpYear")}>
+                  <option value="">Off</option>
+                  <option>2026</option>
+                  <option>2027</option>
+                </Select>
               </Field>
             </div>
           </section>

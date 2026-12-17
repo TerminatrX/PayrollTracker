@@ -47,6 +47,12 @@ public class Employee
     public string? StreetAddress { get; set; }
     public string? City { get; set; }
     public string? State { get; set; }
+    public string WorkState { get; set; } = "IL";
+    public DateTime? IlReciprocityFrom { get; set; }
+    public decimal IlExtraWithholding { get; set; }
+    public int? BirthYear { get; set; }
+    // Explicit annual confirmation of plan and pre-tax eligibility.
+    public int? PreTaxCatchUpYear { get; set; }
     public string? PostalCode { get; set; }
 
     // ═══════════════════════════════════════════════════════════════

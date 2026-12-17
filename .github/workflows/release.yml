@@ -23,14 +23,19 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
 
       - name: Set up .NET (for the payroll sidecar)
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
+
+      - name: Test payroll engine
+        run: dotnet test PayrollManager.Domain.Tests
+      - name: Test desktop commands
+        run: dotnet test services/PayrollManager.Backend.Tests
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -83,7 +88,7 @@ jobs:
             The installer is **unsigned**, so SmartScreen will warn: *More info → Run anyway*.
             Your data stays local at `%LOCALAPPDATA%\com.payrollmanager.desktop`.
 
-            This is a preview build: the payroll math is correct, but it is not a compliance
+            This preview calculates Illinois payroll. It is not a complete compliance
             solution (no 941/940/W-2, no multi-state).
           files: |
             apps/desktop/src-tauri/target/release/bundle/msi/*.msi

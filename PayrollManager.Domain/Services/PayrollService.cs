@@ -140,7 +140,7 @@ public class PayrollService
                          // wrong withholding and employer taxes on every later run in the year.
                          ps.PayRun!.Status == PayRunStatus.Posted &&
                          ps.PayRun.PayDate.Year == year &&
-                         ps.PayRun.PayDate < payDate)
+                         ps.PayRun.PayDate <= payDate)
             .ToListAsync();
 
         return new YtdPriors(
@@ -163,7 +163,8 @@ public class PayrollService
             // Stubs predating the tax-line migration (20260119200000_AddDeductionAndTaxLines)
             // carry no lines. Those were computed on gross, so gross is the faithful basis for
             // them - reconstructing history differently would restate what was already paid.
-            return line?.TaxableAmount ?? ps.GrossPay;
+            // Modern zero-tax stubs omit the line. Only pre-migration stubs lack all lines.
+            return line?.TaxableAmount ?? (ps.TaxLines.Count == 0 ? ps.GrossPay : 0m);
         });
 
     /// <summary>
@@ -314,7 +315,7 @@ public class PayrollService
         var requested401k = Money.Round(grossPay * (employee.PreTax401kPercent / 100m));
 
         // Check annual limit (§402(g), year-indexed)
-        var remaining401kLimit = Math.Max(0m, rules.ElectiveDeferralLimit - ytd401kPrior);
+        var remaining401kLimit = Math.Max(0m, rules.DeferralLimit(employee.BirthYear, employee.PreTaxCatchUpYear) - ytd401kPrior);
         var preTax401k = Money.Round(Math.Min(requested401k, remaining401kLimit));
         
         if (preTax401k > 0)
@@ -363,7 +364,7 @@ public class PayrollService
         // against gross would retire the base early for anyone with §125 deductions.
         var remainingWageBase = Math.Max(0, rules.SocialSecurityWageBase - ytdSocialSecurityWagesPrior);
         var socialSecurityTaxableAmount = Math.Max(0m, Math.Min(ficaWages, remainingWageBase));
-        var taxSocialSecurity = Money.Round(socialSecurityTaxableAmount * (companySettings.SocialSecurityPercent / 100m));
+        var taxSocialSecurity = Money.Round(socialSecurityTaxableAmount * rules.SocialSecurityRate);
 
         if (taxSocialSecurity > 0)
         {
@@ -371,15 +372,15 @@ public class PayrollService
             {
                 Type = TaxType.SocialSecurity,
                 Amount = taxSocialSecurity,
-                Rate = companySettings.SocialSecurityPercent,
+                Rate = (rules.SocialSecurityRate * 100m),
                 TaxableAmount = socialSecurityTaxableAmount,
-                Description = $"Social Security ({companySettings.SocialSecurityPercent}%)"
+                Description = $"Social Security ({(rules.SocialSecurityRate * 100m)}%)"
             });
         }
 
         // Medicare (1.45% on all FICA wages - no wage base - plus 0.9% Additional Medicare
         // Tax on wages above the statutory threshold).
-        var medicareBaseRate = companySettings.MedicarePercent / 100m;
+        var medicareBaseRate = rules.MedicareRate;
         var medicareBaseTax = ficaWages * medicareBaseRate;
 
         // Additional Medicare Tax is withheld at the threshold WITHOUT REGARD TO FILING STATUS.
@@ -404,11 +405,11 @@ public class PayrollService
             {
                 Type = TaxType.Medicare,
                 Amount = taxMedicare,
-                Rate = companySettings.MedicarePercent + (additionalMedicareTax > 0 ? 0.9m : 0m),
+                Rate = (rules.MedicareRate * 100m) + (additionalMedicareTax > 0 ? 0.9m : 0m),
                 TaxableAmount = ficaWages,
                 Description = additionalMedicareTax > 0
-                    ? $"Medicare ({companySettings.MedicarePercent}% + 0.9% Additional)"
-                    : $"Medicare ({companySettings.MedicarePercent}%)"
+                    ? $"Medicare ({(rules.MedicareRate * 100m)}% + 0.9% Additional)"
+                    : $"Medicare ({(rules.MedicareRate * 100m)}%)"
             });
         }
 
@@ -422,7 +423,12 @@ public class PayrollService
 
         // Federal: IRS Pub 15-T Percentage Method (Worksheet 1A), replacing the previous flat
         // percentage, which mis-withheld for essentially every employee.
-        var w4 = new FederalW4Info
+        // Pub 15 section 9. Ignore stored elections until a signed form is on file.
+        // Pre-2020 employees with no certificate use the optional computational bridge.
+        var w4 = !employee.W4OnFile ? new FederalW4Info
+        {
+            OtherIncome = employee.HireDate?.Year < 2020 ? 8_600m : 0m
+        } : new FederalW4Info
         {
             FilingStatus = employee.FilingStatus,
             MultipleJobsChecked = employee.W4MultipleJobsChecked,
@@ -443,24 +449,12 @@ public class PayrollService
             // there is no single statutory "rate" to record here.
             Rate = incomeTaxWages > 0 ? Money.Round(taxFederal / incomeTaxWages * 100m) : 0m,
             TaxableAmount = incomeTaxWages,
-            Description = $"Federal Income Tax ({employee.FilingStatus})"
+            Description = $"Federal Income Tax ({w4.FilingStatus})"
         });
 
-        // Illinois: flat 4.95% less IL-W-4 allowances (Booklet IL-700-T).
-        var ilW4 = new IllinoisW4Info(employee.IlBasicAllowances, employee.IlAdditionalAllowances);
-        var illinoisRules = IllinoisWithholdingCalculator.GetRules(payDate.Year);
-
-        var taxState = IllinoisWithholdingCalculator.Calculate(
-            incomeTaxWages, payPeriods, ilW4, payDate.Year);
-
-        taxLines.Add(new TaxLine
-        {
-            Type = TaxType.StateIncome,
-            Amount = taxState,
-            Rate = illinoisRules.Rate * 100m,
-            TaxableAmount = incomeTaxWages,
-            Description = $"IL Income Tax ({illinoisRules.Rate * 100m:0.##}%)"
-        });
+        var stateLine = StateWithholding.Calculate(employee, payDate, incomeTaxWages, payPeriods);
+        var taxState = stateLine.Amount;
+        taxLines.Add(stateLine);
 
         // ═══════════════════════════════════════════════════════════════
         // STEP 5: CALCULATE POST-TAX DEDUCTIONS
@@ -600,6 +594,7 @@ public class PayrollService
         {
             EmployeeId = employee.Id,
             PayRunId = payRun.Id,
+            StatementSnapshot = StatementIdentity.Capture(employee, await _companySettingsService.GetSettingsAsync()),
             HoursWorked = result.TotalHours,
             GrossPay = result.GrossPay,
             PreTax401kDeduction = result.PreTax401k,

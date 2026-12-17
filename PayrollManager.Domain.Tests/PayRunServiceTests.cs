@@ -48,7 +48,7 @@ public class PayRunServiceTests : IDisposable
     {
         var employee = new Employee
         {
-            FirstName = first,
+            State = "IL", FirstName = first,
             LastName = "Tester",
             IsActive = true,
             IsHourly = hourly,
@@ -580,5 +580,100 @@ public class PayRunServiceTests : IDisposable
         {
             File.Delete(_dbPath);
         }
+    }
+
+    [Fact]
+    public async Task SameDayChecks_AccumulateInPostingOrder_RespectFutaCap_AndFreezeIdentity()
+    {
+        using var db = CreateContext();
+        var (runs, _) = CreateServices(db);
+        var employee = AddEmployee(db, "Ann");
+        employee.HourlyRate = 50;
+        await db.SaveChangesAsync();
+        var date = new DateTime(2026, 2, 5);
+        foreach (var period in new[] { Draft(date.AddDays(-14)), Draft(date) })
+        {
+            period.PayDate = date;
+            var inputs = new[] { Input(employee.Id) };
+            var preview = await runs.PreviewAsync(period, inputs);
+            await runs.PostAsync(period, inputs, preview.CalculationHash);
+        }
+        var stubs = db.PayStubs.OrderBy(s => s.Id).ToList();
+        Assert.Equal(8000m, stubs[1].YtdGross);
+        Assert.Equal(42m, stubs.Sum(s => s.EmployerFuta));
+        await Assert.ThrowsAsync<PayRunPostingException>(() => runs.VoidAsync(stubs[0].PayRunId, "Earlier check"));
+        employee.FirstName = "Changed";
+        db.CompanySettings.Single().CompanyName = "Renamed";
+        await db.SaveChangesAsync();
+        var service = new PayStubStatementService(db, new CompanySettingsService(db), new AggregationService(db));
+        var statement = await service.BuildAsync(stubs[0].Id);
+        Assert.Equal(4000m, statement.Ytd.GrossPay);
+        Assert.Equal("Ann", statement.Employee.FirstName);
+        Assert.Equal("Test Co", statement.Company.CompanyName);
+    }
+
+    [Fact]
+    public async Task ProfileChecks_IgnoreUnsignedW4_AndBlockBeforeHire()
+    {
+        using var db = CreateContext();
+        var (runs, _) = CreateServices(db);
+        var e = AddEmployee(db, "Ann", w4: false);
+        e.W4ExtraWithholding = 50;
+        e.FilingStatus = FilingStatus.MarriedFilingJointly;
+        e.HireDate = new DateTime(2026, 4, 1);
+        e.IlExtraWithholding = 15;
+        await db.SaveChangesAsync();
+        var inputs = new[] { Input(e.Id) };
+        var before = await runs.PreviewAsync(Draft(new DateTime(2026, 3, 1)), inputs);
+        Assert.False(before.CanPost);
+        var after = await runs.PreviewAsync(Draft(new DateTime(2026, 5, 1)), inputs);
+        Assert.True(after.CanPost);
+        Assert.Equal(156.15m, after.Lines.Single().FederalTax);
+        Assert.Equal(114m, after.Lines.Single().StateTax);
+    }
+
+    [Theory]
+    [InlineData("IA")]
+    [InlineData("WI")]
+    [InlineData("MI")]
+    [InlineData("KY")]
+    public async Task Certificate_RequiresSupportedWorksiteAndEffectiveDate(string home)
+    {
+        using var db = CreateContext();
+        var (runs, _) = CreateServices(db);
+        var e = AddEmployee(db, "Ann");
+        e.State = home;
+        var draft = Draft(new DateTime(2026, 3, 15));
+        var inputs = new[] { Input(e.Id) };
+        Assert.False((await runs.PreviewAsync(draft, inputs)).CanPost);
+        e.IlReciprocityFrom = draft.PayDate.AddDays(1);
+        Assert.False((await runs.PreviewAsync(draft, inputs)).CanPost);
+        e.IlReciprocityFrom = draft.PayDate;
+        var eligible = await runs.PreviewAsync(draft, inputs);
+        Assert.True(eligible.CanPost);
+        Assert.Equal(0m, eligible.Lines.Single().StateTax);
+        e.WorkState = "IN";
+        Assert.False((await runs.PreviewAsync(draft, inputs)).CanPost);
+    }
+
+    [Fact]
+    public async Task MissingResidenceAndUnsupportedWorkState_BlockPosting()
+    {
+        using var db = CreateContext();
+        var (runs, _) = CreateServices(db);
+        var e = AddEmployee(db, "Ann");
+        var draft = Draft(new DateTime(2026, 3, 15));
+        var inputs = new[] { Input(e.Id) };
+        foreach (var (home, work) in new[] { ("", "IL"), ("IL", ""), ("IN", "IL"), ("IL", "WI") })
+        {
+            e.State = home;
+            e.WorkState = work;
+            await db.SaveChangesAsync();
+            var result = await runs.PreviewAsync(draft, inputs);
+            Assert.False(result.CanPost);
+            Assert.Empty(result.Lines);
+            await Assert.ThrowsAsync<PayRunPostingException>(() => runs.PostAsync(draft, inputs, result.CalculationHash));
+        }
+        Assert.Empty(db.PayRuns);
     }
 }

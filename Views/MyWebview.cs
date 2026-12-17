@@ -36,10 +36,10 @@ namespace PayrollManager.UI.Views
         {
            if (sender.ContainsFullScreenElement)
             {
-                Utils.Helper.MainWindow.AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+                Utils.Helper.MainWindow?.AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
             }else
             {
-                Utils.Helper.MainWindow.AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
+                Utils.Helper.MainWindow?.AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
             }
         }
 

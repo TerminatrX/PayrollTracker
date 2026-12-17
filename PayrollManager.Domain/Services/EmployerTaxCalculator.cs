@@ -85,19 +85,19 @@ public static class EmployerTaxCalculator
                 "is not being claimed. Confirm this against the current IRS credit-reduction list.");
         }
 
-        // SUI: employer-specific rate and wage base from the annual IDES rate notice.
+        // IDES sets a common annual wage base and assigns each employer a rate.
+        var wageBase = IllinoisWithholdingCalculator.UnemploymentWageBase(rules.Year);
         decimal sui = 0m;
 
-        if (settings.SuiRatePercent <= 0m || settings.SuiWageBase <= 0m)
+        if (settings.SuiRatePercent <= 0m || settings.SuiRateYear != rules.Year || wageBase is null)
         {
             warnings.Add(
-                "State unemployment (SUI) is not configured, so employer unemployment cost is " +
-                "understated. Enter the rate and taxable wage base from your annual IDES rate " +
-                "notice in Company Settings.");
+                $"State unemployment (SUI) is not configured for {rules.Year}. Employer cost is understated. " +
+                "Enter the employer rate from your annual IDES rate notice in Company Settings.");
         }
         else
         {
-            var suiRemaining = Math.Max(0m, settings.SuiWageBase - ytdTotalFicaWagesPrior);
+            var suiRemaining = Math.Max(0m, wageBase.Value - ytdTotalFicaWagesPrior);
             var suiTaxable = Math.Min(ficaWages, suiRemaining);
             sui = Money.Round(suiTaxable * (settings.SuiRatePercent / 100m));
         }

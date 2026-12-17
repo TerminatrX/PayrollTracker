@@ -24,9 +24,9 @@ public static class FederalWithholdingTables
     /// </summary>
     public static decimal GetStandardDeductionAdjustment(int year, FilingStatus filingStatus)
     {
-        if (year is not (2024 or 2025 or 2026))
+        if (year is not (2024 or 2025 or 2026 or 2027))
         {
-            throw new TaxRulesNotAvailableException(year, new[] { 2024, 2025, 2026 });
+            throw new TaxRulesNotAvailableException(year, new[] { 2024, 2025, 2026, 2027 });
         }
 
         return filingStatus == FilingStatus.MarriedFilingJointly ? 12_900m : 8_600m;
@@ -38,10 +38,15 @@ public static class FederalWithholdingTables
     /// </summary>
     public static WithholdingRateSchedule GetSchedule(int year, FilingStatus filingStatus, bool step2Checked)
     {
+        if (year == 2027)
+        {
+            var status = filingStatus == FilingStatus.MarriedFilingSeparately ? FilingStatus.Single : filingStatus;
+            return Schedules2027[(status, step2Checked)];
+        }
         if (year != 2026)
         {
             // Deliberately narrow: only years with transcribed-and-verified tables are served.
-            throw new TaxRulesNotAvailableException(year, new[] { 2026 });
+            throw new TaxRulesNotAvailableException(year, new[] { 2026, 2027 });
         }
 
         return (filingStatus, step2Checked) switch
@@ -148,4 +153,36 @@ public static class FederalWithholdingTables
             new TaxBracket(140_175m, 332_375m,  28_315.50m,   0.35m),
             new TaxBracket(332_375m, null,      95_585.50m,   0.37m),
         });
+
+    // IRS 2027 Publication 15-T, section 1, columns A and C, verified 2026-12-15.
+    // https://www.irs.gov/pub/irs-prior/p15t--2027.pdf
+    // As in 2026, retain the half-dollar boundaries underlying the rounded Step 2 tables.
+    private static readonly Dictionary<(FilingStatus, bool), WithholdingRateSchedule> Schedules2027 = new()
+    {
+        [(FilingStatus.MarriedFilingJointly, false)] = Schedule2027("Joint",
+            [0, 20300, 45900, 124350, 238550, 436950, 549400, 813950],
+            [0, 0, 2560, 11974, 37098, 84714, 120698, 213290.50m]),
+        [(FilingStatus.MarriedFilingJointly, true)] = Schedule2027("Joint, Step 2",
+            [0, 16600, 29400, 68625, 125725, 224925, 281150, 413425],
+            [0, 0, 1280, 5987, 18549, 42357, 60349, 106645.25m]),
+        [(FilingStatus.Single, false)] = Schedule2027("Single",
+            [0, 8000, 20800, 60025, 117125, 216325, 272550, 669375],
+            [0, 0, 1280, 5987, 18549, 42357, 60349, 199237.75m]),
+        [(FilingStatus.Single, true)] = Schedule2027("Single, Step 2",
+            [0, 8300, 14700, 34312.50m, 62862.50m, 112462.50m, 140575, 338987.50m],
+            [0, 0, 640, 2993.50m, 9274.50m, 21178.50m, 30174.50m, 99618.875m]),
+        [(FilingStatus.HeadOfHousehold, false)] = Schedule2027("Head of household",
+            [0, 16325, 34575, 85975, 125425, 224625, 280875, 677675],
+            [0, 0, 1825, 7993, 16672, 40480, 58480, 197360]),
+        [(FilingStatus.HeadOfHousehold, true)] = Schedule2027("Head of household, Step 2",
+            [0, 12462.50m, 21587.50m, 47287.50m, 67012.50m, 116612.50m, 144737.50m, 343137.50m],
+            [0, 0, 912.50m, 3996.50m, 8336, 20240, 29240, 98680])
+    };
+
+    private static WithholdingRateSchedule Schedule2027(string name, decimal[] starts, decimal[] bases)
+    {
+        decimal[] rates = [0, .10m, .12m, .22m, .24m, .32m, .35m, .37m];
+        return new("2027 " + name, rates.Select((rate, i) => new TaxBracket(starts[i],
+            i == rates.Length - 1 ? null : starts[i + 1], bases[i], rate)).ToArray());
+    }
 }

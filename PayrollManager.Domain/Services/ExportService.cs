@@ -65,7 +65,7 @@ public class ExportService
         {
             sb.AppendLine($"{line.Type},{EscapeCsv(line.Description)},{line.IsPreTax},{line.Amount:F2}");
         }
-        sb.AppendLine($"Total Deductions,,,{payStub.PreTax401kDeduction + payStub.PostTaxDeductions:F2}");
+        sb.AppendLine($"Total Deductions,,,{payStub.GrossPay - payStub.TotalTaxes - payStub.NetPay:F2}");
         sb.AppendLine();
 
         // Taxes
@@ -81,8 +81,8 @@ public class ExportService
         // Summary
         sb.AppendLine("SUMMARY");
         sb.AppendLine($"Gross Pay,{payStub.GrossPay:F2}");
-        sb.AppendLine($"Pre-Tax Deductions,{payStub.PreTax401kDeduction:F2}");
-        sb.AppendLine($"Taxable Income,{payStub.GrossPay - payStub.PreTax401kDeduction:F2}");
+        sb.AppendLine($"Pre-Tax Deductions,{payStub.GrossPay - payStub.TotalTaxes - payStub.NetPay - payStub.PostTaxDeductions:F2}");
+        sb.AppendLine($"Taxable Income,{payStub.NetPay + payStub.TotalTaxes + payStub.PostTaxDeductions:F2}");
         sb.AppendLine($"Total Taxes,{payStub.TotalTaxes:F2}");
         sb.AppendLine($"Post-Tax Deductions,{payStub.PostTaxDeductions:F2}");
         sb.AppendLine($"Net Pay,{payStub.NetPay:F2}");
@@ -537,6 +537,13 @@ public class ExportService
             sb.AppendLine($"Post-Tax Deductions,{companyTotals.PostTaxDeductions:F2}");
             sb.AppendLine($"Total Deductions,{companyTotals.TotalDeductions:F2}");
             sb.AppendLine($"Net Pay,{companyTotals.NetPay:F2}");
+            if (companyTotals.EmployerSocialSecurity.HasValue)
+            {
+                sb.AppendLine($"Employer Social Security,{companyTotals.EmployerSocialSecurity:F2}");
+                sb.AppendLine($"Employer Medicare,{companyTotals.EmployerMedicare:F2}");
+                sb.AppendLine($"Employer FUTA,{companyTotals.EmployerFuta:F2}");
+                sb.AppendLine($"Employer SUI,{companyTotals.EmployerSui:F2}");
+            }
             sb.AppendLine();
         }
 

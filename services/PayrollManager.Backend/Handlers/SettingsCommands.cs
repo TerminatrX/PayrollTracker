@@ -4,6 +4,7 @@ using PayrollManager.Backend.Validation;
 using PayrollManager.Domain.Data;
 using PayrollManager.Domain.Models;
 using PayrollManager.Domain.Services;
+using PayrollManager.Domain.Services.Tax;
 
 namespace PayrollManager.Backend.Handlers;
 
@@ -21,10 +22,33 @@ public sealed class SettingsCommands
 
     public void RegisterOn(CommandDispatcher dispatcher)
     {
+        dispatcher.Register("get_tax_center", (_, ct) => TaxCenterAsync(ct));
         dispatcher.Register("get_company_settings", (_, ct) => GetAsync(ct));
         dispatcher.Register("update_company_settings", (p, ct) => UpdateAsync(p, ct));
         dispatcher.Register("create_backup", (_, ct) => CreateBackupAsync(ct));
+        dispatcher.Register("recover_backup_copy", (p, _) =>
+        {
+            var request = CommandDispatcher.RequireParams<RecoverBackupRequest>(p);
+            var path = ProtectedBackups.RecoverCopy(request.FileName);
+            return Task.FromResult<object?>(new { Path = path });
+        });
         dispatcher.Register("list_backups", (_, ct) => ListBackups(ct));
+    }
+
+    private async Task<object?> TaxCenterAsync(CancellationToken ct)
+    {
+        await using var db = _contextFactory();
+        var settings = await new CompanySettingsService(db).GetSettingsAsync();
+        var federal = new StaticFederalTaxRuleProvider();
+        return federal.AvailableYears.Where(y => y >= 2026).Order().Select(year => new
+        {
+            Year = year,
+            Federal = federal.GetFederalRules(year),
+            Illinois = IllinoisWithholdingCalculator.HasRules(year) ? IllinoisWithholdingCalculator.GetRules(year) : null,
+            WageBase = IllinoisWithholdingCalculator.UnemploymentWageBase(year),
+            RatePercent = settings.SuiRateYear == year ? settings.SuiRatePercent : 0m,
+            Engine = PayRunService.EngineVersion
+        }).ToArray();
     }
 
     private async Task<object?> GetAsync(CancellationToken ct)
@@ -62,7 +86,9 @@ public sealed class SettingsCommands
         current.SocialSecurityPercent = input.SocialSecurityPercent;
         current.MedicarePercent = input.MedicarePercent;
         current.SuiRatePercent = input.SuiRatePercent;
-        current.SuiWageBase = input.SuiWageBase;
+        current.SuiRateYear = input.SuiRateYear;
+        current.SuiWageBase = input.SuiRatePercent > 0
+            ? IllinoisWithholdingCalculator.UnemploymentWageBase(input.SuiRateYear)!.Value : 0;
         current.ReceivesFullFutaCredit = input.ReceivesFullFutaCredit;
 
         await service.SaveSettingsAsync(current);
@@ -89,8 +115,7 @@ public sealed class SettingsCommands
 
     private Task<object?> CreateBackupAsync(CancellationToken ct)
     {
-        var path = DbPaths.CreateBackup("manual")
-            ?? throw RpcException.BusinessRule("There is no database to back up yet.");
+        var path = ProtectedBackups.Create("manual");
 
         var info = new FileInfo(path);
 
@@ -111,7 +136,8 @@ public sealed class SettingsCommands
         var dir = DbPaths.GetBackupDirectory();
 
         var backups = new DirectoryInfo(dir)
-            .EnumerateFiles("payroll-*.db")
+            .EnumerateFiles("payroll-*.db*")
+            .Where(f => f.Name.EndsWith(".db") || f.Name.EndsWith(".db.dpapi"))
             .OrderByDescending(f => f.CreationTimeUtc)
             .Select(f => new BackupDto
             {
@@ -127,6 +153,6 @@ public sealed class SettingsCommands
 
     private static string Describe(CompanySettings s) =>
         $"name='{s.CompanyName}', periods={s.PayPeriodsPerYear}, ss={s.SocialSecurityPercent}%, " +
-        $"medicare={s.MedicarePercent}%, sui={s.SuiRatePercent}%@{s.SuiWageBase:F0}, " +
+        $"medicare={s.MedicarePercent}%, sui={s.SuiRateYear} {s.SuiRatePercent}%@{s.SuiWageBase:F0}, " +
         $"futaCredit={s.ReceivesFullFutaCredit}";
 }

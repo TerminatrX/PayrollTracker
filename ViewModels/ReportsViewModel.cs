@@ -109,7 +109,7 @@ public partial class ReportsViewModel : ObservableObject
     private int _pageSize = 10;
 
     public int TotalEmployeeCount => EmployeeSummaries.Count;
-    public string CurrentPageRange => $"{(_currentPage - 1) * _pageSize + 1}-{Math.Min(_currentPage * _pageSize, TotalEmployeeCount)}";
+    public string CurrentPageRange => $"{(CurrentPage - 1) * PageSize + 1}-{Math.Min(CurrentPage * PageSize, TotalEmployeeCount)}";
 
     // ═══════════════════════════════════════════════════════════════
     // COMPANY TOTALS (computed from PayStubs in date range)

@@ -57,6 +57,11 @@ export interface Employee {
   w4Deductions: number;
   w4ExtraWithholding: number;
 
+  workState: string;
+  ilExtraWithholding: number;
+  ilReciprocityFrom?: string | null;
+  birthYear?: number | null;
+  preTaxCatchUpYear?: number | null;
   ilBasicAllowances: number;
   ilAdditionalAllowances: number;
 }
@@ -93,6 +98,11 @@ export interface EmployeeInput {
   w4Deductions: number;
   w4ExtraWithholding: number;
 
+  workState: string;
+  ilExtraWithholding: number;
+  ilReciprocityFrom?: string | null;
+  birthYear?: number | null;
+  preTaxCatchUpYear?: number | null;
   ilBasicAllowances: number;
   ilAdditionalAllowances: number;
 }
@@ -107,6 +117,7 @@ export interface CompanySettings {
   socialSecurityPercent: number;
   medicarePercent: number;
   suiRatePercent: number;
+  suiRateYear: number;
   suiWageBase: number;
   receivesFullFutaCredit: boolean;
   suiConfigured: boolean;
@@ -121,6 +132,7 @@ export interface CompanySettingsInput {
   socialSecurityPercent: number;
   medicarePercent: number;
   suiRatePercent: number;
+  suiRateYear: number;
   suiWageBase: number;
   receivesFullFutaCredit: boolean;
 }
@@ -160,6 +172,11 @@ export interface PayRunWarning {
 }
 
 export interface PayRunLine {
+  federalTax: number;
+  stateTax: number;
+  socialSecurity: number;
+  medicare: number;
+  previousNet?: number | null;
   employeeId: number;
   employeeName: string;
   hoursWorked: number;
@@ -200,6 +217,7 @@ export interface PayRunDraftInput {
 }
 
 export interface PayRunEmployeeInput {
+  workweekHours?: number[];
   employeeId: number;
   regularHours: number;
   overtimeHours: number;
@@ -273,6 +291,9 @@ export interface EmployeeTotals {
 }
 
 export interface DashboardData {
+  trend: { month: string; gross: number; net: number }[];
+  missingForms: number;
+  incompleteProfiles: number;
   year: number;
   companyYtd: CompanyTotals;
   activeEmployeeCount: number;
@@ -283,6 +304,7 @@ export interface DashboardData {
 }
 
 export interface PayrollReport {
+  liabilities: { socialSecurity: number; medicare: number; futa: number; sui: number };
   startDate: string;
   endDate: string;
   company: CompanyTotals;

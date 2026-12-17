@@ -295,4 +295,33 @@ public class WithholdingCalculatorTests
         Assert.Throws<TaxRulesNotAvailableException>(
             () => IllinoisWithholdingCalculator.GetRules(2031));
     }
+
+    [Theory]
+    [InlineData(FilingStatus.Single, false, 153.54)]
+    [InlineData(FilingStatus.MarriedFilingSeparately, false, 153.54)]
+    [InlineData(FilingStatus.MarriedFilingJointly, false, 72.31)]
+    [InlineData(FilingStatus.HeadOfHousehold, false, 110.92)]
+    [InlineData(FilingStatus.Single, true, 264.80)]
+    [InlineData(FilingStatus.MarriedFilingJointly, true, 153.54)]
+    [InlineData(FilingStatus.HeadOfHousehold, true, 193.59)]
+    public void Federal2027_Biweekly(FilingStatus status, bool step2, decimal expected)
+    {
+        Assert.Equal(expected, FederalWithholdingCalculator.Calculate(2000, 26,
+            new FederalW4Info { FilingStatus = status, MultipleJobsChecked = step2 }, 2027));
+    }
+
+    [Fact]
+    public void YearSpecificLimits_RequireConfirmation()
+    {
+        var r = new StaticFederalTaxRuleProvider().GetFederalRules(2027);
+        Assert.Equal(192300m, r.SocialSecurityWageBase);
+        Assert.Equal(25500m, r.DeferralLimit(1967, 2026));
+        Assert.Equal(25500m, r.DeferralLimit(1978, 2027));
+        Assert.Equal(34000m, r.DeferralLimit(1977, 2027));
+        Assert.Equal(37250m, r.DeferralLimit(1967, 2027));
+        Assert.Equal(34000m, r.DeferralLimit(1963, 2027));
+        Assert.Equal(14592m, IllinoisWithholdingCalculator.UnemploymentWageBase(2027));
+        Assert.Contains("IL-700-T", Assert.Throws<TaxRulesNotAvailableException>(
+            () => IllinoisWithholdingCalculator.GetRules(2027)).Message);
+    }
 }

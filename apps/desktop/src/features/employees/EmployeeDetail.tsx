@@ -207,7 +207,7 @@ export function EmployeeTaxesTab() {
           role="alert"
           className="rounded-lg border border-tertiary/40 bg-tertiary/10 px-4 py-3 text-[13px] text-tertiary"
         >
-          No signed Form W-4 is on file. Withholding is using defaults (Single, no adjustments),
+          No signed Form W-4 is on file. Federal withholding uses IRS defaults,
           and pay runs including this employee will warn.
         </div>
       )}
@@ -252,6 +252,10 @@ export function EmployeeTaxesTab() {
         </h3>
 
         <dl className="grid grid-cols-2 gap-x-8 gap-y-4">
+          <DetailRow label="Resident / work state" value={(employee.state || "Missing") + " / " + (employee.workState || "Missing")} />
+          <DetailRow label="IL-W-5-NR effective" value={employee.ilReciprocityFrom?.slice(0, 10) || "None"} />
+          <DetailRow label="Line 3 extra per check" value={formatCurrency(employee.ilExtraWithholding)} />
+          <DetailRow label="Pre-tax catch-up year" value={String(employee.preTaxCatchUpYear || "Off")} />
           <DetailRow label="Line 1 Basic Allowances" value={String(employee.ilBasicAllowances)} />
           <DetailRow
             label="Line 2 Additional Allowances"

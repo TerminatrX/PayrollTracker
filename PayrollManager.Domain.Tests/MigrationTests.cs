@@ -68,6 +68,10 @@ public class MigrationTests : IDisposable
             var employee = db.Employees.Single();
 
             Assert.Equal("Legacy", employee.FirstName);
+            Assert.Empty(employee.WorkState); // operator confirms the actual worksite after upgrade
+            Assert.Null(employee.IlReciprocityFrom);
+            Assert.Null(employee.PreTaxCatchUpYear);
+            Assert.Equal(0, employee.IlExtraWithholding);
             Assert.Equal(25.0m, employee.HourlyRate);
 
             // Backfilled defaults for a row that predates the W-4 columns.

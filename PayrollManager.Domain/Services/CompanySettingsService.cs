@@ -182,6 +182,7 @@ public class CompanySettingsService
                 existing.CompanyName = settings.CompanyName;
                 existing.CompanyAddress = settings.CompanyAddress;
                 existing.TaxId = settings.TaxId;
+                existing.SuiRateYear = settings.SuiRateYear;
                 existing.SuiRatePercent = settings.SuiRatePercent;
                 existing.SuiWageBase = settings.SuiWageBase;
                 existing.ReceivesFullFutaCredit = settings.ReceivesFullFutaCredit;

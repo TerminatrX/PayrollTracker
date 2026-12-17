@@ -126,9 +126,21 @@ public sealed class EmployeeCommands
 
         // Capture before/after for the audit trail: "who changed this rate" is the single most
         // common payroll question months after the fact.
+        var previousElections = Elections(employee);
         var before = DescribeCompensation(employee);
         Apply(request.Employee, employee);
         var after = DescribeCompensation(employee);
+
+        var elections = Elections(employee);
+        if (previousElections != elections)
+        {
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                Action = AuditAction.EmployeeUpdated, EntityType = nameof(Employee),
+                EntityId = employee.Id, OldValue = previousElections, NewValue = elections,
+                PerformedBy = Environment.UserName, ApplicationVersion = BackendInfo.Version
+            });
+        }
 
         if (before != after)
         {
@@ -161,6 +173,14 @@ public sealed class EmployeeCommands
         return EmployeeDto.From(employee);
     }
 
+    private static string Elections(Employee e) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        e.State, e.WorkState, e.IlReciprocityFrom, e.IlExtraWithholding, e.IlBasicAllowances,
+        e.IlAdditionalAllowances, e.W4OnFile, e.FilingStatus, e.W4MultipleJobsChecked,
+        e.W4DependentsAndOtherCredits, e.W4OtherIncome, e.W4Deductions, e.W4ExtraWithholding,
+        e.PreTaxCatchUpYear
+    });
+
     private static string DescribeCompensation(Employee e) =>
         e.IsHourly
             ? $"hourly {e.HourlyRate:F2}, 401k {e.PreTax401kPercent:F2}%, health {e.HealthInsurancePerPeriod:F2}"
@@ -189,7 +209,12 @@ public sealed class EmployeeCommands
 
         employee.StreetAddress = Clean(input.StreetAddress);
         employee.City = Clean(input.City);
-        employee.State = Clean(input.State);
+        employee.State = Clean(input.State)?.ToUpperInvariant();
+        employee.WorkState = input.WorkState.Trim().ToUpperInvariant();
+        employee.IlReciprocityFrom = input.IlReciprocityFrom?.Date;
+        employee.IlExtraWithholding = input.IlExtraWithholding;
+        employee.BirthYear = input.BirthYear;
+        employee.PreTaxCatchUpYear = input.PreTaxCatchUpYear;
         employee.PostalCode = Clean(input.PostalCode);
 
         // SSN is write-only: a supplied value replaces what's on file; a blank leaves it
@@ -220,5 +245,5 @@ public sealed class EmployeeCommands
 
 public static class BackendInfo
 {
-    public const string Version = "2.0-sidecar";
+    public const string Version = PayrollManager.Domain.Services.PayRunService.EngineVersion;
 }

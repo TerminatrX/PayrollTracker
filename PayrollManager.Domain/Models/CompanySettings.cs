@@ -30,12 +30,10 @@ public class CompanySettings
     /// experience, and it changes every year. Zero means "not yet entered" and produces a
     /// warning rather than a silently wrong employer liability.
     /// </summary>
+    public int SuiRateYear { get; set; } = 2026;
     public decimal SuiRatePercent { get; set; }
 
-    /// <summary>
-    /// Illinois SUI taxable wage base per employee per year, from the IDES rate notice.
-    /// Also employer-specific to the year, so it is entered rather than assumed.
-    /// </summary>
+    /// <summary>Legacy display value. The engine uses the IDES wage base for the pay year.</summary>
     public decimal SuiWageBase { get; set; }
 
     /// <summary>

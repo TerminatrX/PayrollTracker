@@ -62,10 +62,19 @@ public sealed record EmployeeTotalsDto
     };
 }
 
+public sealed record MonthlyPayroll(DateTime Month, decimal Gross, decimal Net);
+public sealed record EmployerLiabilities(decimal SocialSecurity, decimal Medicare, decimal Futa, decimal Sui)
+{
+    public decimal Total => SocialSecurity + Medicare + Futa + Sui;
+}
+
 public sealed record DashboardDto
 {
     public int Year { get; init; }
     public CompanyTotalsDto CompanyYtd { get; init; } = new();
+    public MonthlyPayroll[] Trend { get; init; } = [];
+    public int MissingForms { get; init; }
+    public int IncompleteProfiles { get; init; }
     public int ActiveEmployeeCount { get; init; }
     public int PostedRunCount { get; init; }
     public PayRunSummaryDto? LastPayRun { get; init; }
@@ -81,6 +90,7 @@ public sealed record PayrollReportRequest
 
 public sealed record PayrollReportDto
 {
+    public required EmployerLiabilities Liabilities { get; init; }
     public DateTime StartDate { get; init; }
     public DateTime EndDate { get; init; }
     public CompanyTotalsDto Company { get; init; } = new();

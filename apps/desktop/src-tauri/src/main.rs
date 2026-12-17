@@ -57,7 +57,7 @@ fn resolve_sidecar_path(app: &tauri::App) -> PathBuf {
     // The freshly-built .NET Debug output.
     let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
-        .join("services/PayrollManager.Backend/bin/Debug/net8.0/win-x64")
+        .join("services/PayrollManager.Backend/bin/Debug/net10.0/win-x64")
         .join(exe_name);
     let dev_path = dev_path.canonicalize().unwrap_or(dev_path);
 

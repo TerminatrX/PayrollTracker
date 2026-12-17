@@ -39,6 +39,7 @@ public static class Program
             }
 
             var startup = InitializeDatabase();
+            ProtectedBackups.EnsureDaily();
 
             Console.Error.WriteLine(
                 $"[info] payroll-backend {BackendInfo.Version} ready; database: {startup.DatabasePath}");

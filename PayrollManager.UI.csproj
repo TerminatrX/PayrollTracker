@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>PayrollManager.UI</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -16,12 +16,18 @@
 	  <EnableMsixTooling>false</EnableMsixTooling>
   </PropertyGroup>
 
+  <!-- The .NET CLI lacks PRI tooling. Use an installed VS 2022 workload when available. -->
+  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' != 'true' and '$(AppxMSBuildToolsPath)' == ''">
+    <_PriDirectory>$(ProgramW6432)\Microsoft Visual Studio\2022\Community\MSBuild\Microsoft\VisualStudio\v17.0\AppxPackage\</_PriDirectory>
+    <AppxMSBuildToolsPath Condition="Exists('$(_PriDirectory)Microsoft.Build.Packaging.Pri.Tasks.dll')">$(_PriDirectory)</AppxMSBuildToolsPath>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
     <PackageReference Include="CommunityToolkit.WinUI.UI.Controls.DataGrid" Version="7.1.2" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.7" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.0" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250108002" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.22621.3233" />
     <Manifest Include="$(ApplicationManifest)" />

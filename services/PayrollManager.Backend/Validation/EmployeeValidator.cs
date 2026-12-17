@@ -112,6 +112,20 @@ public static class EmployeeValidator
                 "W-4 Step 4(c) extra withholding cannot be negative - withholding can only be added.");
         }
 
+        if (input.WorkState?.Trim().Length != 2 || !input.WorkState.Trim().All(char.IsAsciiLetter))
+            Add(nameof(input.WorkState), "Enter a two-letter work state.");
+        if (input.IlExtraWithholding < 0 || decimal.Round(input.IlExtraWithholding, 2) != input.IlExtraWithholding)
+            Add(nameof(input.IlExtraWithholding), "Enter a nonnegative dollar amount in cents.");
+        if (input.IlReciprocityFrom.HasValue &&
+            (!Domain.Services.Tax.StateWithholding.Reciprocal(input.State) ||
+             !string.Equals(input.WorkState?.Trim(), "IL", StringComparison.OrdinalIgnoreCase)))
+            Add(nameof(input.IlReciprocityFrom), "IL-W-5-NR requires IL work and IA, KY, MI or WI residence.");
+        if (input.BirthYear < 1900 || input.BirthYear > DateTime.Today.Year)
+            Add(nameof(input.BirthYear), "Check the birth year.");
+        if (input.PreTaxCatchUpYear is int year &&
+            (year is not (2026 or 2027) || input.BirthYear == null || year - input.BirthYear < 50))
+            Add(nameof(input.PreTaxCatchUpYear), "Verify the plan year and age 50 or older by year end.");
+
         if (input.IlBasicAllowances < 0)
         {
             Add(nameof(input.IlBasicAllowances), "IL-W-4 basic allowances cannot be negative.");
@@ -137,7 +151,7 @@ public static class EmployeeValidator
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(input.State) && input.State.Trim().Length > 2)
+        if (!string.IsNullOrWhiteSpace(input.State) && (input.State.Trim().Length != 2 || !input.State.Trim().All(char.IsAsciiLetter)))
         {
             Add(nameof(input.State), "Use the two-letter state code (e.g. IL).");
         }

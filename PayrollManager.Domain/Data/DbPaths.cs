@@ -117,7 +117,7 @@ public static class DbPaths
         }
 
         var suffix = string.IsNullOrWhiteSpace(label) ? string.Empty : $"-{label}";
-        var name = $"payroll-{DateTime.UtcNow:yyyyMMdd-HHmmss}{suffix}.db";
+        var name = $"payroll-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}{suffix}.db";
         var backupPath = Path.Combine(GetBackupDirectory(), name);
 
         SnapshotTo(dbPath, backupPath);
@@ -130,8 +130,15 @@ public static class DbPaths
     /// </summary>
     private static void SnapshotTo(string sourceDbPath, string destinationDbPath)
     {
-        using var source = new SqliteConnection($"Data Source={sourceDbPath}");
-        using var destination = new SqliteConnection($"Data Source={destinationDbPath}");
+        using var source = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = sourceDbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+        }.ToString());
+        using var destination = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = destinationDbPath,
+            Pooling = false
+        }.ToString());
 
         source.Open();
         destination.Open();

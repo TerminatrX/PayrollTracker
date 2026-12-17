@@ -3,12 +3,10 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { EmptyState } from "@/components/ui/primitives";
 import { EmployeesPage } from "@/features/employees/EmployeesPage";
-import { SettingsPage } from "@/features/settings/SettingsPage";
+import { TaxCenter } from "@/features/settings/TaxCenter";
 import { PayRunsPage } from "@/features/pay-runs/PayRunsPage";
-import { NewPayRunWizard } from "@/features/pay-runs/NewPayRunWizard";
 import { PayRunDetail } from "@/features/pay-runs/PayRunDetail";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
-import { ReportsPage } from "@/features/reports/ReportsPage";
 import { AuditLogPage } from "@/features/audit/AuditLogPage";
 import { PayStubPage } from "@/features/pay-stubs/PayStubPage";
 import {
@@ -50,13 +48,14 @@ export const router = createBrowserRouter([
         path: "pay-runs",
         children: [
           { index: true, element: <PayRunsPage /> },
-          { path: "new", element: <NewPayRunWizard /> },
+          { path: "new", lazy: async () => ({ Component: (await import("@/features/pay-runs/NewPayRunWizard")).NewPayRunWizard }) },
           { path: ":payRunId", element: <PayRunDetail /> },
         ],
       },
       { path: "pay-stubs/:payStubId", element: <PayStubPage /> },
-      { path: "reports", element: <ReportsPage /> },
-      { path: "settings", element: <SettingsPage /> },
+      { path: "reports", lazy: async () => ({ Component: (await import("@/features/reports/ReportsPage")).ReportsPage }) },
+      { path: "tax-center", element: <TaxCenter /> },
+      { path: "settings", lazy: async () => ({ Component: (await import("@/features/settings/SettingsPage")).SettingsPage }) },
       { path: "audit", element: <AuditLogPage /> },
       {
         path: "*",

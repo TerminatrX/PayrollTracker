@@ -83,7 +83,7 @@ const publishDir = join(
   "PayrollManager.Backend",
   "bin",
   "Release",
-  "net8.0",
+  "net10.0",
   rid,
   "publish",
 );

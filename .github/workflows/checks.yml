@@ -1,0 +1,33 @@
+name: Payroll checks
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject payroll databases and generated files
+        shell: pwsh
+        run: |
+          $files = git ls-files | Where-Object { $_ -match '(^|/)(bin|obj|\.vs|Backups)/|\.(db|sqlite[0-9]*)([.-].*)?$' }
+          if ($files) { throw "Remove payroll databases and generated outputs from the commit." }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test PayrollManager.Domain.Tests
+      - run: dotnet test services/PayrollManager.Backend.Tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run build
+        working-directory: apps/desktop

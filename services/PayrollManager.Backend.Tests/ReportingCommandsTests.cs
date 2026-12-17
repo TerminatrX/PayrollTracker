@@ -35,7 +35,7 @@ public class ReportingCommandsTests : IDisposable
         var dispatcher = new CommandDispatcher();
         new EmployeeCommands(CreateDbContext).RegisterOn(dispatcher);
         new PayRunCommands(CreateDbContext).RegisterOn(dispatcher);
-        new ReportingCommands(CreateDbContext).RegisterOn(dispatcher);
+        new ReportingCommands(CreateDbContext, () => new DateTime(2026, 12, 15)).RegisterOn(dispatcher);
         return dispatcher;
     }
 
@@ -62,7 +62,7 @@ public class ReportingCommandsTests : IDisposable
         {
             employee = new
             {
-                firstName = "Ann", lastName = "Worker", isActive = true, isHourly = true,
+                state = "IL", firstName = "Ann", lastName = "Worker", isActive = true, isHourly = true,
                 hourlyRate = 25m, defaultHoursPerPeriod = 80, w4OnFile = true, ilBasicAllowances = 1
             }
         }));
@@ -78,10 +78,12 @@ public class ReportingCommandsTests : IDisposable
     [Fact]
     public async Task Dashboard_ReflectsPostedPayroll()
     {
-        await SeedPostedRunAsync(new DateTime(DateTime.Today.Year, 1, 15));
+        await SeedPostedRunAsync(new DateTime(2026, 1, 15));
 
         var dash = Result(await DispatchAsync("get_dashboard"));
 
+        Assert.Equal(12, dash.GetProperty("trend").GetArrayLength());
+        Assert.Equal(2000m, dash.GetProperty("trend")[0].GetProperty("gross").GetDecimal());
         Assert.Equal(1, dash.GetProperty("activeEmployeeCount").GetInt32());
         Assert.Equal(1, dash.GetProperty("postedRunCount").GetInt32());
         Assert.Equal(2000m, dash.GetProperty("companyYtd").GetProperty("grossPay").GetDecimal());
@@ -93,7 +95,7 @@ public class ReportingCommandsTests : IDisposable
     [Fact]
     public async Task Dashboard_ExcludesVoidedRunsFromYtd()
     {
-        var posted = await SeedPostedRunAsync(new DateTime(DateTime.Today.Year, 1, 15));
+        var posted = await SeedPostedRunAsync(new DateTime(2026, 1, 15));
 
         // A second run, then voided - it must not inflate YTD.
         var runId = posted.GetProperty("id").GetInt32();
@@ -112,7 +114,7 @@ public class ReportingCommandsTests : IDisposable
     [Fact]
     public async Task PayrollReport_ReturnsCompanyAndEmployeeTotals()
     {
-        var year = DateTime.Today.Year;
+        var year = 2026;
         await SeedPostedRunAsync(new DateTime(year, 1, 15));
 
         var report = Result(await DispatchAsync("get_payroll_report", new
@@ -123,6 +125,7 @@ public class ReportingCommandsTests : IDisposable
 
         Assert.Equal(2000m, report.GetProperty("company").GetProperty("grossPay").GetDecimal());
         Assert.Equal(1, report.GetProperty("employees").GetArrayLength());
+        Assert.Equal(12m, report.GetProperty("liabilities").GetProperty("futa").GetDecimal());
         Assert.Equal("Ann Worker", report.GetProperty("employees")[0].GetProperty("employeeName").GetString());
     }
 
@@ -140,7 +143,7 @@ public class ReportingCommandsTests : IDisposable
     [Fact]
     public async Task ExportPayrollReport_WritesACsvFile()
     {
-        var year = DateTime.Today.Year;
+        var year = 2026;
         await SeedPostedRunAsync(new DateTime(year, 1, 15));
 
         var outputPath = Path.Combine(_dataDir, "report.csv");
@@ -156,6 +159,7 @@ public class ReportingCommandsTests : IDisposable
         Assert.True(File.Exists(writtenPath));
         var content = await File.ReadAllTextAsync(writtenPath!);
         Assert.Contains("Ann Worker", content);
+        Assert.Contains("Employer FUTA,12.00", content);
     }
 
     [Fact]
@@ -173,7 +177,7 @@ public class ReportingCommandsTests : IDisposable
     [Fact]
     public async Task AuditLog_ReturnsRecordedActions_NewestFirst()
     {
-        await SeedPostedRunAsync(new DateTime(DateTime.Today.Year, 1, 15));
+        await SeedPostedRunAsync(new DateTime(2026, 1, 15));
 
         var log = Result(await DispatchAsync("get_audit_log"));
         var entries = log.GetProperty("entries");

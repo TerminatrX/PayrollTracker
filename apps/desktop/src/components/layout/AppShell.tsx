@@ -41,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   { to: "/pay-runs", label: "Pay Runs", ready: true, icon: <Icon path="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2" /> },
   { to: "/reports", label: "Reports", ready: true, icon: <Icon path="M3 3v18h18M7 16v-5M12 16V8M17 16v-3" /> },
+  { to: "/tax-center", label: "Tax Center", ready: true, icon: <Icon path="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6M9 16h3" /> },
   { to: "/settings", label: "Company Settings", ready: true, icon: <Icon path="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1" /> },
   { to: "/audit", label: "Audit Log", ready: true, icon: <Icon path="M12 8v4l3 3M3.05 11a9 9 0 1 1 .5 4" /> },
 ];
@@ -72,7 +73,7 @@ function ServiceStatus() {
 export function AppShell() {
   return (
     <div className="flex h-full">
-      <nav className="flex w-[--spacing-rail] shrink-0 flex-col border-r border-outline-variant bg-surface-lowest">
+      <nav className="flex w-(--spacing-rail) shrink-0 flex-col border-r border-outline-variant bg-surface-lowest">
         <div className="flex flex-col gap-0.5 px-5 py-5">
           <span className="text-[19px] font-bold leading-6 text-white">PayrollManager</span>
           <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-on-surface-variant/60">

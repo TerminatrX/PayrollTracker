@@ -21,6 +21,7 @@ export const settingsFormSchema = z
     medicarePercent: z.coerce.number().min(0).max(20),
 
     suiRatePercent: z.coerce.number().min(0, "Cannot be negative.").max(15, "Cannot exceed 15%."),
+    suiRateYear: z.coerce.number().min(2026, "Select the year on the notice."),
     suiWageBase: z.coerce.number().min(0, "Cannot be negative."),
 
     receivesFullFutaCredit: z.boolean(),

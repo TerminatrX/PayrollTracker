@@ -26,7 +26,7 @@ export function EmployeesPage() {
 
   return (
     <div className="flex h-full min-h-0">
-      <aside className="flex w-[--spacing-listpane] shrink-0 flex-col border-r border-outline-variant bg-surface-low">
+      <aside className="flex w-(--spacing-listpane) shrink-0 flex-col border-r border-outline-variant bg-surface-low">
         <div className="flex shrink-0 flex-col gap-3 border-b border-outline-variant px-4 py-4">
           <div className="flex items-center justify-between">
             <h1 className="text-[18px] font-semibold leading-6 text-white">Employees</h1>
@@ -166,6 +166,9 @@ function EmployeeRow({ employee, selected }: { employee: Employee; selected: boo
         <Chip tone={employee.isHourly ? "info" : "active"} showDot={false}>
           {employee.isHourly ? "Hourly" : "Salaried"}
         </Chip>
+        {!employee.w4OnFile && <Chip tone="warning" showDot={false}>No W-4</Chip>}
+        {(!employee.workState || !employee.state || employee.workState !== "IL") &&
+          <Chip tone="warning" showDot={false}>Check state</Chip>}
         {!employee.isActive && (
           <Chip tone="inactive" showDot={false}>
             Inactive

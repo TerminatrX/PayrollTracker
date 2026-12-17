@@ -51,7 +51,9 @@ public static class DatabaseBootstrapper
         string? backupPath = null;
         if (databaseExists && pending.Count > 0)
         {
-            backupPath = DbPaths.CreateBackup("pre-migration");
+            backupPath = OperatingSystem.IsWindows()
+                ? ProtectedBackups.Create("pre-migration")
+                : DbPaths.CreateBackup("pre-migration");
         }
 
         dbContext.Database.Migrate();
@@ -87,10 +89,9 @@ public static class DatabaseBootstrapper
         }
         catch (Exception ex)
         {
-            // A provider that does not support the pragma (e.g. the in-memory provider used in
-            // tests) must not block startup.
+            // SQLite errors must stop migration just like a failed integrity_check result.
             message = ex.Message;
-            return true;
+            return !dbContext.Database.IsSqlite();
         }
     }
 }

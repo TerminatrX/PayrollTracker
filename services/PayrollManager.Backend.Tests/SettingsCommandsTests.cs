@@ -111,7 +111,7 @@ public class SettingsCommandsTests : IDisposable
             new { settings = ValidSettings() }));
 
         Assert.Equal("Acme Illinois LLC", result.GetProperty("companyName").GetString());
-        Assert.True(result.GetProperty("suiConfigured").GetBoolean());
+        Assert.Equal(DateTime.Today.Year == 2026, result.GetProperty("suiConfigured").GetBoolean());
         Assert.Equal("Bi-weekly", result.GetProperty("payFrequencyLabel").GetString());
 
         // Persisted and audited.
@@ -164,6 +164,15 @@ public class SettingsCommandsTests : IDisposable
         Assert.NotNull(fileName);
         Assert.True(created.GetProperty("backup").GetProperty("sizeBytes").GetInt64() > 0);
 
+        Assert.EndsWith(".db.dpapi", fileName);
+        var recovered = Result(await DispatchAsync("recover_backup_copy", new { fileName }));
+        var copy = recovered.GetProperty("path").GetString();
+        Assert.NotEqual(DbPaths.GetDatabasePath(), copy);
+        using var snapshot = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite($"Data Source={copy}").Options);
+        Assert.Equal("Acme Illinois LLC", snapshot.CompanySettings.Single().CompanyName);
+        Assert.Throws<ArgumentException>(() => ProtectedBackups.RecoverCopy("../" + fileName));
+
         var listed = Result(await DispatchAsync("list_backups"));
         var backups = listed.GetProperty("backups");
         Assert.True(backups.GetArrayLength() >= 1);
@@ -183,5 +192,16 @@ public class SettingsCommandsTests : IDisposable
         catch (IOException)
         {
         }
+    }
+
+    [Fact]
+    public async Task TaxCenter_SeparatesIllinoisReadinessFromFederalTables()
+    {
+        var years = Result(await DispatchAsync("get_tax_center"));
+        var next = years.EnumerateArray().Single(y => y.GetProperty("year").GetInt32() == 2027);
+        Assert.Equal(14592, next.GetProperty("wageBase").GetDecimal());
+        Assert.False(next.TryGetProperty("illinois", out var il) && il.ValueKind == JsonValueKind.Object);
+        var response = await DispatchAsync("update_company_settings", new { settings = ValidSettings(new { medicarePercent = 0m }) });
+        Assert.Equal(ErrorCodes.Validation, response.GetProperty("error").GetProperty("code").GetString());
     }
 }

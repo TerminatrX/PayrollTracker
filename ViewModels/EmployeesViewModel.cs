@@ -254,10 +254,9 @@ public partial class EmployeesViewModel : ObservableObject
             if (Editor.Id.HasValue)
             {
                 savedEmployee = await _dbContext.Employees.FindAsync(Editor.Id.Value);
-                if (savedEmployee != null)
-                {
-                    Editor.ApplyTo(savedEmployee);
-                }
+                if (savedEmployee == null)
+                    throw new InvalidOperationException("The employee no longer exists. Refresh the list before editing.");
+                Editor.ApplyTo(savedEmployee);
             }
             else
             {

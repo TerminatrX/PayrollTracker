@@ -1,14 +1,14 @@
 # PayrollManager
 
 A Windows desktop payroll application for a real Illinois employer. The user interface is a
-Tauri 2 + React desktop app; all payroll math runs in a tested .NET 8 engine that the frontend
+Tauri 2 + React desktop app; all payroll math runs in a tested .NET 10 engine that the frontend
 drives as a local JSON-RPC sidecar. Data is stored locally in SQLite.
 
-![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)
+![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57)
-![Tests](https://img.shields.io/badge/tests-173-brightgreen)
+
 
 > **This is not a demo.** It is intended to pay real people, so correctness leads the roadmap.
 > Statutory tax figures are verified against IRS / SSA / Illinois DOR primary sources and cited
@@ -33,10 +33,19 @@ Installers are produced automatically by the CI workflow (`.github/workflows/rel
 `v*` tag is pushed; the release is marked **prerelease**. A manual (`workflow_dispatch`) run builds
 the installers to validate the pipeline without publishing.
 
-**What "preview" means:** the payroll math is correct, but this is not yet a compliance solution
+**What "preview" means:** this is a preview of Illinois payroll calculations. It does not provide a complete compliance solution
 — no 941/940/W-2 generation, no e-file, single-state (Illinois) only.
 
 ---
+
+## Before your first run after upgrading
+
+- **Confirm each work location.** Migrated employees start with an unconfirmed work state. Enter the resident state and actual work state under Employees. The supported work state is Illinois. Missing or unsupported combinations block posting.
+- **Check reciprocal certificates.** For qualifying residents of IA, KY, MI or WI working in Illinois, enter the effective date of the signed IL-W-5-NR. The app exempts Illinois withholding from that pay date. Handle any home-state obligations separately. Other out-of-state profiles and multi-worksite allocations require separate review. See [IDOR Publication 130](https://tax.illinois.gov/research/publications/pubs/who-is-required-to-withhold-illinois-income-tax/withholding-illinois-income-tax-for-my-employees.html).
+- **Confirm the IDES year and rate.** One employer rate is active at a time. Switching year clears the entry. Payroll never applies a rate to another year. Missing rates produce a warning and understate employer cost.
+- **Check Tax Center before year-end.** Complete payroll coverage is 2026. The 2027 [federal withholding schedules](https://www.irs.gov/pub/irs-prior/p15t--2027.pdf), [Social Security wage base](https://www.ssa.gov/oact/COLA/cbb.html), [retirement limits](https://www.irs.gov/pub/irs-drop/n-26-66.pdf) and [IDES wage base](https://ides.illinois.gov/content/dam/soi/en/web/ides/ides_forms_and_publications/ui-tax-rates-2027.pdf) are loaded. Illinois still lists the [2027 IL-700-T as forthcoming](https://tax.illinois.gov/taxprofessionals/draft-forms/withholding-tax-draft-forms.html) as of December 16, 2026. The app blocks 2027 checks pending a verified software update.
+- **Review hours.** Weekly entry assumes one or two complete workweeks aligned to the period. For other periods, enter regular and overtime hours separately. The base overtime multiplier excludes any extra regular-rate adjustment for commissions or bonuses. Review those amounts and partial-period salaries separately. A draft survives navigation in the same window. Closing the window discards it.
+- **Check historical records separately.** New statements snapshot employee and company identity at issue. Legacy checks retain their previous fallback. This upgrade never recalculates or repairs old posted amounts.
 
 ## Architecture
 
@@ -110,30 +119,28 @@ reference; new work targets the Tauri frontend and the shared `PayrollManager.Do
 
 ## The payroll engine
 
-All calculations live in `PayrollManager.Domain` and are covered by **173 tests** across 18 test
-files. Highlights:
+Payroll calculations live in `PayrollManager.Domain` and are covered by the domain and sidecar test suites.
 
 - **Federal income tax withholding** — IRS **Publication 15-T Percentage Method for Automated
   Payroll Systems (Worksheet 1A)**, with full Form W-4 (2020+) support: filing status, the
   Step 2(c) multiple-jobs checkbox, dependents/other credits, other income, deductions, and
   extra per-period withholding.
 - **Illinois income tax withholding** — flat **4.95%** with the per-allowance exemption from
-  Form IL-W-4 (Line 1 basic, Line 2 additional), per Booklet **IL-700-T**.
+  Form IL-W-4 (Line 1 basic, Line 2 additional, Line 3 extra withholding), per Booklet **IL-700-T**.
 - **FICA** — Social Security 6.2% up to the annual wage base ($184,500 for 2026), Medicare 1.45%,
   and Additional Medicare 0.9% above $200,000 (withheld **without regard to filing status**, which
   the employee reconciles on Form 8959).
 - **Employer taxes** — FUTA (0.6% net / 6.0% gross on the first $7,000) and **Illinois SUI**,
-  whose rate and wage base are employer-specific (from the annual IDES rate notice) and therefore
-  **entered in Settings, never hardcoded** — `0` surfaces a warning rather than a silently wrong
-  liability.
-- **401(k)** — pre-tax deferrals capped at the IRC §402(g) elective-deferral limit, with the
-  age-50+ catch-up.
+  with a year-specific statutory wage base and an employer rate entered in Settings.
+- **401(k)** — pre-tax deferrals capped at the IRC §402(g) elective-deferral limit, with age-based
+  catch-up only after annual pre-tax eligibility confirmation. Check the plan and prior-year
+  sponsor wages before enabling it. Roth catch-up contributions are unsupported.
 - **FLSA overtime** for hourly employees.
 - **Money discipline** — every amount is a `decimal`, rounded to the cent **half away from zero**
   (matching IRS worksheet instructions, not banker's rounding). Each line is rounded as produced,
   and every total is the sum of already-rounded lines — so a stub's totals always match the lines
   printed beneath them.
-- **Verified tax data** — statutory figures for 2024, 2025, and 2026 are compiled in with
+- **Verified tax data** — individual tax tables are compiled in with
   primary-source citations. Running payroll for a year with no verified figures throws
   `TaxRulesNotAvailableException` instead of reusing another year's numbers.
 
@@ -166,8 +173,8 @@ that were approved. Every mutation is written to an audit log.
 **To build from source:**
 
 - Windows 10/11 64-bit
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- [Node.js](https://nodejs.org/) 20+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Node.js](https://nodejs.org/) 24
 - [Rust](https://www.rust-lang.org/tools/install) stable (1.77.2+), with the MSVC toolchain
 - WebView2 runtime (preinstalled on current Windows; otherwise installed by the app)
 
@@ -228,6 +235,17 @@ database left at the old install-directory location is relocated automatically �
 left in place rather than moved. SSNs in the database are DPAPI-encrypted; only the last four
 digits are stored in plaintext.
 
+### Backup and recovery
+
+On Windows the desktop service uses current-user DPAPI for new manual, pre-migration, daily
+and pre-payroll backups. The daily snapshot runs on startup and before posting, once per UTC day
+when the application is used. Keep the originating Windows profile and computer available.
+These copies alone cannot support disaster recovery after losing the Windows profile.
+Company Settings → Recover copy writes a separate **unencrypted** SQLite file to a unique
+Recovery directory and validates its integrity. It leaves the active database untouched.
+Protect recovered files, older unencrypted backups and the live database. No backups are
+automatically pruned. For profile-independent recovery maintain a separate secure backup plan.
+
 ## Configuration
 
 Configured on the **Settings** page:
@@ -235,7 +253,7 @@ Configured on the **Settings** page:
 - **Company** — name, address, Tax ID
 - **Pay periods** — periods per year (default 26, bi-weekly) and default hours per period
   (default 80 for hourly employees)
-- **Employer unemployment** — Illinois SUI rate and wage base (from the IDES rate notice) and
+- **Employer unemployment** — Illinois SUI rate and year (from the IDES rate notice) and
   whether the full FUTA credit applies. These are employer-specific and must be entered.
 
 Statutory federal and Illinois withholding figures are **not** user-editable — they are law, keyed
@@ -244,7 +262,8 @@ to the year of the pay date, and maintained in code with source citations.
 ## Testing
 
 ```bash
-dotnet test PayrollManager.sln
+dotnet test PayrollManager.Domain.Tests
+dotnet test services/PayrollManager.Backend.Tests
 ```
 
 Coverage spans the withholding calculators (federal Pub 15-T and Illinois), employer taxes, FLSA
@@ -257,8 +276,8 @@ database bootstrap/migrations, and the sidecar JSON-RPC command handlers.
 | --- | --- |
 | Desktop shell | Tauri 2 (Rust), WebView2 |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, TanStack React Query, React Router, react-hook-form + Zod |
-| Sidecar | .NET 8 self-contained single-file executable, newline-delimited JSON-RPC over stdio |
-| Engine | .NET 8, Entity Framework Core 8, SQLite, QuestPDF (pay stubs), DPAPI (SSN encryption) |
+| Sidecar | .NET 10 self-contained single-file executable, newline-delimited JSON-RPC over stdio |
+| Engine | .NET 10, Entity Framework Core 10, SQLite, QuestPDF (pay stubs), DPAPI (SSN encryption) |
 | Legacy UI | WinUI 3 (Windows App SDK) — being replaced |
 
 ## Limitations & disclaimer

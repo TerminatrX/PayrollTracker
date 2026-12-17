@@ -61,6 +61,11 @@ export function toEmployeeInput(values: EmployeeFormValues): EmployeeInput {
     w4Deductions: Number(values.w4Deductions),
     w4ExtraWithholding: Number(values.w4ExtraWithholding),
 
+    workState: values.workState.trim().toUpperCase(),
+    ilReciprocityFrom: fromDateInputValue(values.ilReciprocityFrom),
+    ilExtraWithholding: values.ilExtraWithholding,
+    birthYear: values.birthYear ? Number(values.birthYear) : null,
+    preTaxCatchUpYear: values.preTaxCatchUpYear ? Number(values.preTaxCatchUpYear) : null,
     ilBasicAllowances: Number(values.ilBasicAllowances),
     ilAdditionalAllowances: Number(values.ilAdditionalAllowances),
 

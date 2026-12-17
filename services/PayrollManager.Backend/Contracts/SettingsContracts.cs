@@ -26,6 +26,7 @@ public sealed record CompanySettingsDto
     public decimal MedicarePercent { get; init; }
 
     // Employer unemployment - from the annual IDES rate notice, no defensible default.
+    public int SuiRateYear { get; init; } = 2026;
     public decimal SuiRatePercent { get; init; }
     public decimal SuiWageBase { get; init; }
     public bool ReceivesFullFutaCredit { get; init; }
@@ -41,12 +42,13 @@ public sealed record CompanySettingsDto
         PayPeriodsPerYear = s.PayPeriodsPerYear,
         DefaultHoursPerPeriod = s.DefaultHoursPerPeriod,
         PayFrequencyLabel = DescribeFrequency(s.PayPeriodsPerYear),
-        SocialSecurityPercent = s.SocialSecurityPercent,
-        MedicarePercent = s.MedicarePercent,
+        SocialSecurityPercent = 6.2m,
+        MedicarePercent = 1.45m,
+        SuiRateYear = s.SuiRateYear,
         SuiRatePercent = s.SuiRatePercent,
-        SuiWageBase = s.SuiWageBase,
+        SuiWageBase = s.SuiRatePercent > 0 ? Domain.Services.Tax.IllinoisWithholdingCalculator.UnemploymentWageBase(s.SuiRateYear) ?? 0 : 0,
         ReceivesFullFutaCredit = s.ReceivesFullFutaCredit,
-        SuiConfigured = s.SuiRatePercent > 0m && s.SuiWageBase > 0m
+        SuiConfigured = s.SuiRatePercent > 0m && s.SuiRateYear == DateTime.Today.Year
     };
 
     private static string DescribeFrequency(int payPeriodsPerYear) => payPeriodsPerYear switch
@@ -69,6 +71,7 @@ public sealed record CompanySettingsInput
     public int DefaultHoursPerPeriod { get; init; } = 80;
     public decimal SocialSecurityPercent { get; init; } = 6.2m;
     public decimal MedicarePercent { get; init; } = 1.45m;
+    public int SuiRateYear { get; init; } = 2026;
     public decimal SuiRatePercent { get; init; }
     public decimal SuiWageBase { get; init; }
     public bool ReceivesFullFutaCredit { get; init; } = true;
@@ -78,6 +81,8 @@ public sealed record UpdateCompanySettingsRequest
 {
     public CompanySettingsInput Settings { get; init; } = new();
 }
+
+public sealed record RecoverBackupRequest(string FileName);
 
 public sealed record BackupDto
 {

@@ -15,7 +15,7 @@ namespace PayrollManager.Domain.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "8.0.7");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("PayrollManager.Domain.Models.AuditLogEntry", b =>
                 {
@@ -90,6 +90,9 @@ namespace PayrollManager.Domain.Migrations
 
                     b.Property<decimal>("SuiRatePercent")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("SuiRateYear")
+                        .HasColumnType("INTEGER");
 
                     b.Property<decimal>("SuiWageBase")
                         .HasColumnType("TEXT");
@@ -178,6 +181,9 @@ namespace PayrollManager.Domain.Migrations
                     b.Property<string>("AvatarUrl")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("BirthYear")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("City")
                         .HasColumnType("TEXT");
 
@@ -210,6 +216,12 @@ namespace PayrollManager.Domain.Migrations
                     b.Property<int>("IlBasicAllowances")
                         .HasColumnType("INTEGER");
 
+                    b.Property<decimal>("IlExtraWithholding")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("IlReciprocityFrom")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
@@ -231,6 +243,9 @@ namespace PayrollManager.Domain.Migrations
 
                     b.Property<decimal>("PreTax401kPercent")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("PreTaxCatchUpYear")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("SsnEncrypted")
                         .HasColumnType("TEXT");
@@ -263,6 +278,10 @@ namespace PayrollManager.Domain.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal>("W4OtherIncome")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WorkState")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -348,6 +367,9 @@ namespace PayrollManager.Domain.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("PreTax401kDeduction")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StatementSnapshot")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("TaxFederal")

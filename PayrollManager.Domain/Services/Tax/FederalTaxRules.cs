@@ -39,6 +39,25 @@ public sealed record FederalTaxRules
     /// <summary>Age-50+ catch-up contribution allowance, on top of the §402(g) limit.</summary>
     public required decimal CatchUpContributionLimit { get; init; }
 
+    // IRS Notices 2025-67 and 2026-66. Eligibility is established by the plan administrator.
+    public decimal EnhancedCatchUpLimit => Year switch
+    {
+        2025 or 2026 => 11_250m,
+        2027 => 11_750m,
+        _ => CatchUpContributionLimit
+    };
+
+    public decimal DeferralLimit(int? birthYear, int? approvedYear)
+    {
+        if (approvedYear != Year || birthYear is null) return ElectiveDeferralLimit;
+        return ElectiveDeferralLimit + ((Year - birthYear.Value) switch
+        {
+            >= 60 and <= 63 => EnhancedCatchUpLimit,
+            >= 50 => CatchUpContributionLimit,
+            _ => 0m
+        });
+    }
+
     /// <summary>FUTA taxable wage base per employee per year (employer-paid).</summary>
     public required decimal FutaWageBase { get; init; }
 
@@ -62,10 +81,12 @@ public sealed class TaxRulesNotAvailableException : InvalidOperationException
     public int Year { get; }
 
     public TaxRulesNotAvailableException(int year, IEnumerable<int> availableYears)
-        : base($"No verified federal tax rules are loaded for {year}. " +
+        : this(year, availableYears, "federal payroll") { }
+
+    public TaxRulesNotAvailableException(int year, IEnumerable<int> availableYears, string jurisdiction)
+        : base($"No verified {jurisdiction} rules are loaded for {year}. " +
                $"Available years: {string.Join(", ", availableYears)}. " +
-               "Add the year to StaticFederalTaxRuleProvider with a primary-source citation " +
-               "before running payroll with a pay date in that year.")
+               "Install a verified tax update before running payroll for this pay date.")
     {
         Year = year;
     }
@@ -115,6 +136,8 @@ public sealed class StaticFederalTaxRuleProvider : ITaxRuleProvider
             [2024] = Build(2024, socialSecurityWageBase: 168_600m, electiveDeferralLimit: 23_000m, catchUp: 7_500m),
             [2025] = Build(2025, socialSecurityWageBase: 176_100m, electiveDeferralLimit: 23_500m, catchUp: 7_500m),
             [2026] = Build(2026, socialSecurityWageBase: 184_500m, electiveDeferralLimit: 24_500m, catchUp: 8_000m),
+            // https://www.ssa.gov/oact/COLA/cbb.html and https://www.irs.gov/pub/irs-drop/n-26-66.pdf
+            [2027] = Build(2027, socialSecurityWageBase: 192_300m, electiveDeferralLimit: 25_500m, catchUp: 8_500m),
         };
 
     private static FederalTaxRules Build(

@@ -47,6 +47,11 @@ public sealed record EmployeeDto
     public decimal W4Deductions { get; init; }
     public decimal W4ExtraWithholding { get; init; }
 
+    public string WorkState { get; init; } = "IL";
+    public DateTime? IlReciprocityFrom { get; init; }
+    public decimal IlExtraWithholding { get; init; }
+    public int? BirthYear { get; init; }
+    public int? PreTaxCatchUpYear { get; init; }
     public int IlBasicAllowances { get; init; }
     public int IlAdditionalAllowances { get; init; }
 
@@ -82,6 +87,11 @@ public sealed record EmployeeDto
         W4OtherIncome = e.W4OtherIncome,
         W4Deductions = e.W4Deductions,
         W4ExtraWithholding = e.W4ExtraWithholding,
+        WorkState = e.WorkState,
+        IlReciprocityFrom = e.IlReciprocityFrom,
+        IlExtraWithholding = e.IlExtraWithholding,
+        BirthYear = e.BirthYear,
+        PreTaxCatchUpYear = e.PreTaxCatchUpYear,
         IlBasicAllowances = e.IlBasicAllowances,
         IlAdditionalAllowances = e.IlAdditionalAllowances
     };
@@ -124,6 +134,11 @@ public sealed record EmployeeInput
     public decimal W4Deductions { get; init; }
     public decimal W4ExtraWithholding { get; init; }
 
+    public string WorkState { get; init; } = "IL";
+    public DateTime? IlReciprocityFrom { get; init; }
+    public decimal IlExtraWithholding { get; init; }
+    public int? BirthYear { get; init; }
+    public int? PreTaxCatchUpYear { get; init; }
     public int IlBasicAllowances { get; init; }
     public int IlAdditionalAllowances { get; init; }
 }

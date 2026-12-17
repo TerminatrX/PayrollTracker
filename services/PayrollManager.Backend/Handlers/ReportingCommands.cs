@@ -15,9 +15,12 @@ public sealed class ReportingCommands
 {
     private readonly Func<AppDbContext> _contextFactory;
 
-    public ReportingCommands(Func<AppDbContext> contextFactory)
+    private readonly Func<DateTime> _today;
+
+    public ReportingCommands(Func<AppDbContext> contextFactory, Func<DateTime>? today = null)
     {
         _contextFactory = contextFactory;
+        _today = today ?? (() => DateTime.Today);
     }
 
     public void RegisterOn(CommandDispatcher dispatcher)
@@ -34,15 +37,23 @@ public sealed class ReportingCommands
         var aggregation = new AggregationService(db);
         var settingsService = new CompanySettingsService(db);
 
-        var year = DateTime.Today.Year;
+        var today = _today();
+        var year = today.Year;
         var companyYtd = await aggregation.GetCompanyYtdTotalsAsync(year);
         var employerYtd = await SumEmployerTaxesAsync(db, new DateTime(year, 1, 1), new DateTime(year, 12, 31), ct);
 
-        var activeEmployeeCount = await db.Employees.CountAsync(e => e.IsActive, ct);
+        var active = await db.Employees.AsNoTracking().Where(e => e.IsActive).ToListAsync(ct);
+        var startMonth = new DateTime(year, today.Month, 1).AddMonths(-11);
+        var endMonth = startMonth.AddMonths(12);
+        var history = await db.PayStubs.AsNoTracking()
+            .Where(s => s.PayRun!.Status == PayRunStatus.Posted && s.PayRun.PayDate >= startMonth &&
+                        s.PayRun.PayDate < endMonth)
+            .Select(s => new { s.PayRun!.PayDate, s.GrossPay, s.NetPay }).ToListAsync(ct);
+        var months = history.ToLookup(s => new DateTime(s.PayDate.Year, s.PayDate.Month, 1));
 
         var postedRuns = await db.PayRuns.AsNoTracking()
             .Where(r => r.Status == PayRunStatus.Posted)
-            .OrderByDescending(r => r.PayDate)
+            .OrderByDescending(r => r.PayDate).ThenByDescending(r => r.Id)
             .ToListAsync(ct);
 
         var lastRun = postedRuns.FirstOrDefault();
@@ -52,19 +63,24 @@ public sealed class ReportingCommands
         var frequency = PayPeriodCalculator.GetPayFrequency(settings.PayPeriodsPerYear);
         var lastNonVoided = await db.PayRuns.AsNoTracking()
             .Where(r => r.Status != PayRunStatus.Voided)
-            .OrderByDescending(r => r.PayDate)
+            .OrderByDescending(r => r.PayDate).ThenByDescending(r => r.Id)
             .FirstOrDefaultAsync(ct);
         var nextPayDate = PayPeriodCalculator.CalculateNextPeriod(lastNonVoided, frequency).PayDate;
 
         return new DashboardDto
         {
             Year = year,
-            CompanyYtd = CompanyTotalsDto.From(companyYtd, employerYtd),
-            ActiveEmployeeCount = activeEmployeeCount,
+            CompanyYtd = CompanyTotalsDto.From(companyYtd, employerYtd.Total),
+            ActiveEmployeeCount = active.Count,
+            MissingForms = active.Count(e => !e.W4OnFile),
+            IncompleteProfiles = active.Count(e => Domain.Services.Tax.StateWithholding.Blocker(e, nextPayDate) != null),
+            Trend = Enumerable.Range(0, 12).Select(i => startMonth.AddMonths(i))
+                .Select(month => new MonthlyPayroll(month, months[month].Sum(x => x.GrossPay),
+                    months[month].Sum(x => x.NetPay))).ToArray(),
             PostedRunCount = postedRuns.Count,
             LastPayRun = lastRun is null ? null : await BuildRunSummaryAsync(db, lastRun, ct),
             NextPayDate = nextPayDate,
-            SuiConfigured = settings.SuiRatePercent > 0m && settings.SuiWageBase > 0m
+            SuiConfigured = settings.SuiRatePercent > 0m && settings.SuiRateYear == year
         };
     }
 
@@ -84,7 +100,8 @@ public sealed class ReportingCommands
         {
             StartDate = request.StartDate,
             EndDate = request.EndDate,
-            Company = CompanyTotalsDto.From(company, employerTaxes),
+            Company = CompanyTotalsDto.From(company, employerTaxes.Total),
+            Liabilities = employerTaxes,
             Employees = employees.Select(EmployeeTotalsDto.From).ToList()
         };
     }
@@ -109,6 +126,12 @@ public sealed class ReportingCommands
 
         var employees = await aggregation.GetAllEmployeeTotalsAsync(request.StartDate, request.EndDate);
         var company = BuildCompanyTotals(employees);
+
+        var employer = await SumEmployerTaxesAsync(db, request.StartDate, request.EndDate, ct);
+        company.EmployerSocialSecurity = employer.SocialSecurity;
+        company.EmployerMedicare = employer.Medicare;
+        company.EmployerFuta = employer.Futa;
+        company.EmployerSui = employer.Sui;
 
         var path = await exportService.ExportReportToCsvAsync(
             employees, company, request.StartDate, request.EndDate, request.OutputPath);
@@ -138,7 +161,7 @@ public sealed class ReportingCommands
     /// predates employer taxes, so this is computed separately (client-side, as SQLite cannot
     /// SUM decimals server-side).
     /// </summary>
-    private static async Task<decimal> SumEmployerTaxesAsync(AppDbContext db, DateTime start, DateTime end, CancellationToken ct)
+    private static async Task<EmployerLiabilities> SumEmployerTaxesAsync(AppDbContext db, DateTime start, DateTime end, CancellationToken ct)
     {
         var stubs = await db.PayStubs
             .AsNoTracking()
@@ -146,7 +169,8 @@ public sealed class ReportingCommands
                         s.PayRun.PayDate >= start && s.PayRun.PayDate <= end)
             .ToListAsync(ct);
 
-        return stubs.Sum(s => s.TotalEmployerTaxes);
+        return new(stubs.Sum(s => s.EmployerSocialSecurity), stubs.Sum(s => s.EmployerMedicare),
+            stubs.Sum(s => s.EmployerFuta), stubs.Sum(s => s.EmployerSui));
     }
 
     /// <summary>Rolls per-employee totals up into a company total.</summary>
@@ -162,6 +186,7 @@ public sealed class ReportingCommands
         TotalTaxes = employees.Sum(e => e.TotalTaxes),
         PreTax401k = employees.Sum(e => e.PreTax401k),
         PostTaxDeductions = employees.Sum(e => e.PostTaxDeductions),
+        TotalDeductions = employees.Sum(e => e.TotalDeductions),
         NetPay = employees.Sum(e => e.NetPay)
     };
 

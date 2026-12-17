@@ -9,7 +9,8 @@ namespace PayrollManager.Domain.Services.Tax;
 /// <param name="AdditionalAllowances">
 /// IL-W-4 Line 2: additional allowances for age 65 or older and/or legally blind.
 /// </param>
-public sealed record IllinoisW4Info(int BasicAllowances = 0, int AdditionalAllowances = 0);
+/// <param name="ExtraWithholding">IL-W-4 Line 3 extra dollars per payment.</param>
+public sealed record IllinoisW4Info(int BasicAllowances = 0, int AdditionalAllowances = 0, decimal ExtraWithholding = 0);
 
 /// <summary>
 /// Illinois statutory withholding figures for a tax year.
@@ -56,11 +57,22 @@ public static class IllinoisWithholdingCalculator
             }
         };
 
+    // IDES annual statewide taxable wage base, independent of the employer rate.
+    // https://ides.illinois.gov/content/dam/soi/en/web/ides/ides_forms_and_publications/ui-tax-rates-2027.pdf
+    public static decimal? UnemploymentWageBase(int year) => year switch
+    {
+        2026 => 14_250m,
+        2027 => 14_592m,
+        _ => null
+    };
+
+    public static bool HasRules(int year) => Rules.ContainsKey(year);
+
     public static IllinoisTaxRules GetRules(int year)
     {
         if (!Rules.TryGetValue(year, out var rules))
         {
-            throw new TaxRulesNotAvailableException(year, Rules.Keys.OrderBy(y => y));
+            throw new TaxRulesNotAvailableException(year, Rules.Keys.OrderBy(y => y), "Illinois IL-700-T withholding");
         }
 
         return rules;
@@ -96,6 +108,7 @@ public static class IllinoisWithholdingCalculator
         // Floored at zero: allowances exceeding wages withhold nothing, never a negative.
         var taxableAfterAllowances = Math.Max(0m, taxableWagesThisPeriod - allowancePerPeriod);
 
-        return Money.Round(taxableAfterAllowances * rules.Rate);
+        ArgumentOutOfRangeException.ThrowIfNegative(ilW4.ExtraWithholding);
+        return Money.Round(taxableAfterAllowances * rules.Rate + ilW4.ExtraWithholding);
     }
 }

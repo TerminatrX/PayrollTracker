@@ -1,8 +1,26 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PayrollManager.Domain.Data;
 using PayrollManager.Domain.Models;
 
 namespace PayrollManager.Domain.Services;
+
+// Only snapshot fields used for printing. Never serialize the tracked graph or SSN ciphertext.
+internal sealed record StatementIdentity(Employee Employee, CompanySettings Company)
+{
+    public static string Capture(Employee e, CompanySettings c) =>
+        JsonSerializer.Serialize(new StatementIdentity(new Employee
+        {
+            Id = e.Id, FirstName = e.FirstName, LastName = e.LastName,
+            JobTitle = e.JobTitle, Department = e.Department, IsHourly = e.IsHourly,
+            HourlyRate = e.HourlyRate, StreetAddress = e.StreetAddress, City = e.City,
+            State = e.State, WorkState = e.WorkState, PostalCode = e.PostalCode, SsnLast4 = e.SsnLast4
+        }, new CompanySettings
+        {
+            CompanyName = c.CompanyName, CompanyAddress = c.CompanyAddress,
+            TaxId = c.TaxId, PayPeriodsPerYear = c.PayPeriodsPerYear
+        }));
+}
 
 /// <summary>
 /// A fully-assembled pay stub: the stub with its lines, the employee, the pay run, the company
@@ -81,14 +99,16 @@ public sealed class PayStubStatementService
             throw new PayStubNotPostedException(payStubId, stub.PayRun.Status);
         }
 
-        var company = await _companySettingsService.GetSettingsAsync();
+        var identity = stub.StatementSnapshot is null ? null :
+            JsonSerializer.Deserialize<StatementIdentity>(stub.StatementSnapshot);
+        var company = identity?.Company ?? await _companySettingsService.GetSettingsAsync();
         var ytd = await _aggregationService.GetEmployeeYtdThroughAsync(
-            stub.EmployeeId, stub.PayRun.PayDate);
+            stub.EmployeeId, stub.PayRun.PayDate, stub.PayRunId);
 
         return new PayStubStatement
         {
             PayStub = stub,
-            Employee = stub.Employee,
+            Employee = identity?.Employee ?? stub.Employee,
             PayRun = stub.PayRun,
             Company = company,
             Ytd = ytd

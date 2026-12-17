@@ -53,7 +53,9 @@ export function usePostPayRun() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: payRunKeys.all });
       // Posting changes YTD, which affects employee figures shown elsewhere.
-      void queryClient.invalidateQueries({ queryKey: ["employees"] });
+      for (const key of ["employees", "dashboard", "payroll-report", "audit", "backups"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 }
@@ -69,7 +71,9 @@ export function useVoidPayRun() {
         old ? { ...old, summary: updated } : old,
       );
       void queryClient.invalidateQueries({ queryKey: payRunKeys.all });
-      void queryClient.invalidateQueries({ queryKey: ["employees"] });
+      for (const key of ["employees", "dashboard", "payroll-report", "audit", "backups"]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 }

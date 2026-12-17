@@ -69,7 +69,7 @@ public class PayStubCommandsTests : IDisposable
         var created = Result(await DispatchAsync("create_employee", new { employee }));
         var empId = created.GetProperty("id").GetInt32();
 
-        var payDate = new DateTime(DateTime.Today.Year, 1, 15);
+        var payDate = new DateTime(2026, 1, 15);
         var draft = new { periodStart = payDate.AddDays(-14), periodEnd = payDate.AddDays(-1), payDate };
         var inputs = new[] { new { employeeId = empId, regularHours = 80m } };
         var preview = Result(await DispatchAsync("preview_pay_run", new { draft, employees = inputs }));

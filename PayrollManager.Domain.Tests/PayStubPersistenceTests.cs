@@ -37,7 +37,7 @@ public class PayStubPersistenceTests
         // Create an employee
         var employee = new Employee
         {
-            FirstName = "John",
+            State = "IL", FirstName = "John",
             LastName = "Doe",
             IsActive = true,
             IsHourly = true,
@@ -136,7 +136,7 @@ public class PayStubPersistenceTests
         Assert.Equal(7.0m, currentSettings.SocialSecurityPercent);
         Assert.Equal(2.0m, currentSettings.MedicarePercent);
 
-        // Verify that if we generated a NEW pay stub with the new rates, it would have different values
+        // Legacy rates can still exist on disk. New checks must ignore them.
         var newPayRun = new PayRun
         {
             PeriodStart = new DateTime(2026, 1, 15),
@@ -148,11 +148,8 @@ public class PayStubPersistenceTests
 
         var newPayStub = await payrollService.GeneratePayStubAsync(employee, newPayRun, payStubInput);
 
-        // Social Security and Medicare percentages still come from CompanySettings, so a new
-        // stub reflects the changed rates while the posted stub above keeps its own values.
-        // That contrast is what proves posted stubs are stored, not recalculated on read.
-        Assert.NotEqual(originalTaxSocialSecurity, newPayStub.TaxSocialSecurity);
-        Assert.NotEqual(originalTaxMedicare, newPayStub.TaxMedicare);
+        Assert.Equal(originalTaxSocialSecurity, newPayStub.TaxSocialSecurity);
+        Assert.Equal(originalTaxMedicare, newPayStub.TaxMedicare);
 
         // Federal and Illinois withholding are STATUTORY - computed from IRS Pub 15-T tables
         // and the Illinois flat rate. They are not configurable at all, which is why the old
@@ -186,7 +183,7 @@ public class PayStubPersistenceTests
         // Create an employee
         var employee = new Employee
         {
-            FirstName = "Jane",
+            State = "IL", FirstName = "Jane",
             LastName = "Smith",
             IsActive = true,
             IsHourly = false,

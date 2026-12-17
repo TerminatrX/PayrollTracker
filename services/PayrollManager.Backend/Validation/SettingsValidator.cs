@@ -47,17 +47,12 @@ public static class SettingsValidator
             Add(nameof(input.DefaultHoursPerPeriod), "Default hours per period must be between 0 and 400.");
         }
 
-        // FICA rates are effectively fixed by statute, but remain configurable for edge cases;
-        // guard against a value that is obviously a mistake (e.g. 62 instead of 6.2).
-        if (input.SocialSecurityPercent is < 0m or > 20m)
-        {
-            Add(nameof(input.SocialSecurityPercent), "Social Security rate must be between 0 and 20 percent.");
-        }
-
-        if (input.MedicarePercent is < 0m or > 20m)
-        {
-            Add(nameof(input.MedicarePercent), "Medicare rate must be between 0 and 20 percent.");
-        }
+        if (input.SocialSecurityPercent != 6.2m)
+            Add(nameof(input.SocialSecurityPercent), "Social Security is fixed by the federal schedule.");
+        if (input.MedicarePercent != 1.45m)
+            Add(nameof(input.MedicarePercent), "Medicare is fixed by the federal schedule.");
+        if (Domain.Services.Tax.IllinoisWithholdingCalculator.UnemploymentWageBase(input.SuiRateYear) is null)
+            Add(nameof(input.SuiRateYear), "Select a supported IDES rate year.");
 
         // SUI is optional (0 = not yet configured), but if provided it must be sane.
         if (input.SuiRatePercent is < 0m or > 15m)

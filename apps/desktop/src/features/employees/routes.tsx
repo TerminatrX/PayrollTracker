@@ -38,6 +38,11 @@ function toFormValues(employee: Employee): EmployeeFormValues {
     w4OtherIncome: employee.w4OtherIncome,
     w4Deductions: employee.w4Deductions,
     w4ExtraWithholding: employee.w4ExtraWithholding,
+    workState: employee.workState,
+    ilReciprocityFrom: toDateInputValue(employee.ilReciprocityFrom),
+    ilExtraWithholding: employee.ilExtraWithholding,
+    birthYear: employee.birthYear?.toString() ?? "",
+    preTaxCatchUpYear: employee.preTaxCatchUpYear?.toString() ?? "",
     ilBasicAllowances: employee.ilBasicAllowances,
     ilAdditionalAllowances: employee.ilAdditionalAllowances,
     streetAddress: employee.streetAddress ?? "",
@@ -104,7 +109,7 @@ export function EmployeeCreateRoute() {
       <header className="shrink-0 border-b border-outline-variant px-6 py-4">
         <SectionHeading
           title="Add New Employee"
-          description="Only fields the system actually stores are shown."
+          description="Enter the employee’s home and work states before the first pay run."
         />
       </header>
 

@@ -26,6 +26,7 @@ export function toSettingsInput(values: SettingsFormValues): CompanySettingsInpu
     socialSecurityPercent: Number(values.socialSecurityPercent),
     medicarePercent: Number(values.medicarePercent),
     suiRatePercent: Number(values.suiRatePercent),
+    suiRateYear: Number(values.suiRateYear),
     suiWageBase: Number(values.suiWageBase),
     receivesFullFutaCredit: values.receivesFullFutaCredit,
   };
@@ -41,6 +42,8 @@ export function useUpdateCompanySettings() {
       }),
     onSuccess: (updated) => {
       queryClient.setQueryData(settingsKeys.settings, updated);
+      void queryClient.invalidateQueries({ queryKey: ["tax-center"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 }

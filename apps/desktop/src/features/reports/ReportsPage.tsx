@@ -11,7 +11,8 @@ function yearStart(): string {
   return `${new Date().getFullYear()}-01-01`;
 }
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  const local = new Date();
+  return new Date(local.getTime() - local.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 export function ReportsPage() {
@@ -20,7 +21,7 @@ export function ReportsPage() {
   const [range, setRange] = useState<{ start: string; end: string }>({ start: yearStart(), end: today() });
   const [exportState, setExportState] = useState<{ kind: "idle" | "saving" | "done" | "error"; message?: string }>({ kind: "idle" });
 
-  const rangeInvalid = end < start;
+  const rangeInvalid = !start || !end || end < start;
 
   const { data, isPending, isError, error } = useReport(range.start, range.end);
 
@@ -56,7 +57,7 @@ export function ReportsPage() {
         <Button
           variant="secondary"
           onClick={exportCsv}
-          disabled={!data || data.employees.length === 0 || exportState.kind === "saving"}
+          disabled={start !== range.start || end !== range.end || !data || data.employees.length === 0 || exportState.kind === "saving"}
         >
           {exportState.kind === "saving" ? "Exporting…" : "Export CSV"}
         </Button>
@@ -64,6 +65,15 @@ export function ReportsPage() {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         <div className="flex flex-col gap-5">
+          <div className="flex items-center gap-2">
+            <span className="mr-2 text-xs text-on-surface-variant">Quarter of {(start || today()).slice(0,4)}</span>
+            {[1,2,3,4].map(q => <Button key={q} size="sm" variant="secondary" onClick={() => {
+              const year = (start || today()).slice(0,4);
+              const from = year + "-" + String(q * 3 - 2).padStart(2, "0") + "-01";
+              const to = year + "-" + ["03-31","06-30","09-30","12-31"][q-1];
+              setStart(from); setEnd(to); setRange({start: from, end: to}); setExportState({kind: "idle"});
+            }}>Q{q}</Button>)}
+          </div>
           {/* Range controls */}
           <Card className="flex items-end gap-4 p-4">
             <Field label="Start Date" htmlFor="reportStart" className="w-44">
@@ -128,6 +138,21 @@ function ReportBody({ report }: { report: PayrollReport }) {
         <StatCard label="Employer Cost" value={formatCurrency(c.totalEmployerCost)} caption="Gross + employer taxes" />
       </div>
 
+      <Card className="p-5">
+        <h2 className="mb-3 font-semibold">Tax reconciliation · {report.startDate.slice(0,10)} – {report.endDate.slice(0,10)}</h2>
+        <div className="grid grid-cols-2 gap-x-10">
+          {[
+            ["Federal withholding", c.federalTax], ["Employer Social Security", report.liabilities.socialSecurity],
+            ["Illinois withholding", c.stateTax], ["Employer Medicare", report.liabilities.medicare],
+            ["Employee Social Security", c.socialSecurity], ["FUTA", report.liabilities.futa],
+            ["Employee Medicare", c.medicare], ["Illinois unemployment", report.liabilities.sui],
+            ["Employee taxes", c.totalTaxes], ["Employer taxes", c.employerTaxes],
+          ].map(([name, value]) => <div key={name} className="flex justify-between border-t border-outline-variant/50 py-2 text-[13px]">
+            <span className="text-on-surface-variant">{name}</span><span className="tabular">{formatCurrency(Number(value))}</span>
+          </div>)}
+        </div>
+        <p className="mt-2 text-xs text-on-surface-variant">Posted payroll only. Deposits, credits and filing adjustments are excluded.</p>
+      </Card>
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse">

@@ -69,7 +69,7 @@ public class AggregationService
             TotalTaxes = payStubs.Sum(ps => ps.TotalTaxes),
             PreTax401k = payStubs.Sum(ps => ps.PreTax401kDeduction),
             PostTaxDeductions = payStubs.Sum(ps => ps.PostTaxDeductions),
-            TotalDeductions = payStubs.Sum(ps => ps.PreTax401kDeduction + ps.PostTaxDeductions),
+            TotalDeductions = payStubs.Sum(ps => ps.GrossPay - ps.TotalTaxes - ps.NetPay),
             NetPay = payStubs.Sum(ps => ps.NetPay),
             PayStubCount = payStubs.Count
         };
@@ -80,7 +80,7 @@ public class AggregationService
     /// date's year. This is what a pay stub needs: YTD as it stood on that stub's pay date, not
     /// for the whole year. Posted runs only, so a later or voided run never contributes.
     /// </summary>
-    public async Task<EmployeeTotals> GetEmployeeYtdThroughAsync(int employeeId, DateTime payDate)
+    public async Task<EmployeeTotals> GetEmployeeYtdThroughAsync(int employeeId, DateTime payDate, int? throughRunId = null)
     {
         var year = payDate.Year;
         var payStubs = await _dbContext.PayStubs
@@ -88,7 +88,8 @@ public class AggregationService
             .Where(ps => ps.EmployeeId == employeeId &&
                          ps.PayRun!.Status == PayRunStatus.Posted &&
                          ps.PayRun.PayDate.Year == year &&
-                         ps.PayRun.PayDate <= payDate)
+                         (ps.PayRun.PayDate < payDate || (ps.PayRun.PayDate == payDate &&
+                            (throughRunId == null || ps.PayRunId <= throughRunId))))
             .ToListAsync();
 
         return new EmployeeTotals
@@ -103,7 +104,7 @@ public class AggregationService
             TotalTaxes = payStubs.Sum(ps => ps.TotalTaxes),
             PreTax401k = payStubs.Sum(ps => ps.PreTax401kDeduction),
             PostTaxDeductions = payStubs.Sum(ps => ps.PostTaxDeductions),
-            TotalDeductions = payStubs.Sum(ps => ps.PreTax401kDeduction + ps.PostTaxDeductions),
+            TotalDeductions = payStubs.Sum(ps => ps.GrossPay - ps.TotalTaxes - ps.NetPay),
             NetPay = payStubs.Sum(ps => ps.NetPay),
             PayStubCount = payStubs.Count
         };
@@ -137,7 +138,7 @@ public class AggregationService
             TotalTaxes = payStubs.Sum(ps => ps.TotalTaxes),
             PreTax401k = payStubs.Sum(ps => ps.PreTax401kDeduction),
             PostTaxDeductions = payStubs.Sum(ps => ps.PostTaxDeductions),
-            TotalDeductions = payStubs.Sum(ps => ps.PreTax401kDeduction + ps.PostTaxDeductions),
+            TotalDeductions = payStubs.Sum(ps => ps.GrossPay - ps.TotalTaxes - ps.NetPay),
             NetPay = payStubs.Sum(ps => ps.NetPay),
             PayStubCount = payStubs.Count
         };
@@ -172,7 +173,7 @@ public class AggregationService
             TotalTaxes = payStubs.Sum(ps => ps.TotalTaxes),
             PreTax401k = payStubs.Sum(ps => ps.PreTax401kDeduction),
             PostTaxDeductions = payStubs.Sum(ps => ps.PostTaxDeductions),
-            TotalDeductions = payStubs.Sum(ps => ps.PreTax401kDeduction + ps.PostTaxDeductions),
+            TotalDeductions = payStubs.Sum(ps => ps.GrossPay - ps.TotalTaxes - ps.NetPay),
             NetPay = payStubs.Sum(ps => ps.NetPay),
             PayStubCount = payStubs.Count
         };
@@ -214,7 +215,7 @@ public class AggregationService
             TotalTaxes = payStubs.Sum(ps => ps.TotalTaxes),
             PreTax401k = payStubs.Sum(ps => ps.PreTax401kDeduction),
             PostTaxDeductions = payStubs.Sum(ps => ps.PostTaxDeductions),
-            TotalDeductions = payStubs.Sum(ps => ps.PreTax401kDeduction + ps.PostTaxDeductions),
+            TotalDeductions = payStubs.Sum(ps => ps.GrossPay - ps.TotalTaxes - ps.NetPay),
             NetPay = payStubs.Sum(ps => ps.NetPay),
             PayStubCount = payStubs.Count
         };
@@ -248,7 +249,7 @@ public class AggregationService
                 TotalTaxes = g.Sum(ps => ps.TotalTaxes),
                 PreTax401k = g.Sum(ps => ps.PreTax401kDeduction),
                 PostTaxDeductions = g.Sum(ps => ps.PostTaxDeductions),
-                TotalDeductions = g.Sum(ps => ps.PreTax401kDeduction + ps.PostTaxDeductions),
+                TotalDeductions = g.Sum(ps => ps.GrossPay - ps.TotalTaxes - ps.NetPay),
                 NetPay = g.Sum(ps => ps.NetPay),
                 PayStubCount = g.Count()
             })
@@ -286,6 +287,10 @@ public class EmployeeTotals
 /// </summary>
 public class CompanyTotals
 {
+    public decimal? EmployerSocialSecurity { get; set; }
+    public decimal? EmployerMedicare { get; set; }
+    public decimal? EmployerFuta { get; set; }
+    public decimal? EmployerSui { get; set; }
     public int Year { get; set; }
     public int? Quarter { get; set; }
     public int EmployeeCount { get; set; }

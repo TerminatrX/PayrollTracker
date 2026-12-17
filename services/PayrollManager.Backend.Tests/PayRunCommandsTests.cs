@@ -63,7 +63,7 @@ public class PayRunCommandsTests : IDisposable
         using var db = CreateDbContext();
         var e = new Employee
         {
-            FirstName = first, LastName = "Worker", IsActive = true, IsHourly = true,
+            State = "IL", FirstName = first, LastName = "Worker", IsActive = true, IsHourly = true,
             HourlyRate = rate, DefaultHoursPerPeriod = defaultHours, W4OnFile = true
         };
         db.Employees.Add(e);
@@ -221,5 +221,31 @@ public class PayRunCommandsTests : IDisposable
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         DbPaths.DataDirectoryOverride = null;
         try { Directory.Delete(_dataDir, recursive: true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task UnevenWeeks_AreSplitByTheEngine_AndPostedWithCommission()
+    {
+        var id = AddHourlyEmployee("Ann");
+        var draft = new { periodStart = "2026-02-01", periodEnd = "2026-02-14", payDate = "2026-02-15" };
+        var employees = new[] { new { employeeId = id, workweekHours = new[] { 50, 30 }, commissionAmount = 100 } };
+        var preview = Result(await DispatchAsync("preview_pay_run", new { draft, employees }));
+        var calculationHash = preview.GetProperty("calculationHash").GetString();
+        var posted = Result(await DispatchAsync("post_pay_run", new { draft, employees, calculationHash }));
+        Assert.Equal(2225m, posted.GetProperty("grossPay").GetDecimal());
+    }
+
+    [Fact]
+    public async Task MissingIllinoisSchedule_IsActionableAndDoesNotPost()
+    {
+        var id = AddHourlyEmployee("Ann");
+        var draft = new { periodStart = "2026-12-18", periodEnd = "2026-12-31", payDate = "2027-01-04" };
+        var employees = new[] { new { employeeId = id, regularHours = 80 } };
+        var reply = await DispatchAsync("preview_pay_run", new { draft, employees });
+        var error = reply.GetProperty("error");
+        Assert.Equal(ErrorCodes.BusinessRule, error.GetProperty("code").GetString());
+        Assert.Contains("Illinois IL-700-T", error.GetProperty("message").GetString());
+        using var db = CreateDbContext();
+        Assert.Empty(db.PayRuns);
     }
 }

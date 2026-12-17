@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { callBackend } from "@/lib/ipc";
+import { useTaxCenter } from "./TaxCenter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
@@ -70,6 +72,7 @@ function toFormValues(s: CompanySettings): SettingsFormInput {
     socialSecurityPercent: s.socialSecurityPercent,
     medicarePercent: s.medicarePercent,
     suiRatePercent: s.suiRatePercent,
+    suiRateYear: s.suiRateYear,
     suiWageBase: s.suiWageBase,
     receivesFullFutaCredit: s.receivesFullFutaCredit,
   };
@@ -80,7 +83,7 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
   const [saved, setSaved] = useState(false);
 
   const {
-    register,
+    register, watch, setValue,
     handleSubmit,
     reset,
     setError,
@@ -90,6 +93,14 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
     defaultValues: toFormValues(settings),
     mode: "onBlur",
   });
+
+  const { data: taxYears } = useTaxCenter();
+  const rateYear = Number(watch("suiRateYear"));
+  const rate = Number(watch("suiRatePercent"));
+  const base = taxYears?.find(y => y.year === rateYear)?.wageBase;
+  useEffect(() => {
+    if (base) setValue("suiWageBase", rate > 0 ? base : 0, { shouldValidate: true });
+  }, [base, rate, setValue]);
 
   // Map backend field errors onto the form.
   useEffect(() => {
@@ -127,9 +138,7 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
 
           {!settings.suiConfigured && (
             <div role="alert" className="rounded-lg border border-tertiary/40 bg-tertiary/10 px-4 py-3 text-[13px] text-tertiary">
-              State unemployment (SUI) is not configured, so employer unemployment cost is
-              understated on every pay run. Enter the rate and taxable wage base from your annual
-              IDES rate notice below.
+              Confirm the current year’s Illinois unemployment rate. A missing rate understates employer cost.
             </div>
           )}
 
@@ -195,19 +204,27 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
 
             <div className="grid grid-cols-2 gap-4">
               <Field label="Social Security %" htmlFor="socialSecurityPercent" error={errors.socialSecurityPercent?.message}>
-                <NumberInput id="socialSecurityPercent" step="0.01" min="0" invalid={!!errors.socialSecurityPercent} {...register("socialSecurityPercent")} />
+                <NumberInput id="socialSecurityPercent" readOnly step="0.01" min="0" invalid={!!errors.socialSecurityPercent} {...register("socialSecurityPercent")} />
               </Field>
               <Field label="Medicare %" htmlFor="medicarePercent" error={errors.medicarePercent?.message}>
-                <NumberInput id="medicarePercent" step="0.01" min="0" invalid={!!errors.medicarePercent} {...register("medicarePercent")} />
+                <NumberInput id="medicarePercent" readOnly step="0.01" min="0" invalid={!!errors.medicarePercent} {...register("medicarePercent")} />
               </Field>
 
+              <Field label="IDES rate year" hint="Saving another year replaces the active rate. Existing checks stay unchanged." htmlFor="suiRateYear" error={errors.suiRateYear?.message}>
+                <Select id="suiRateYear" {...register("suiRateYear", {
+                  onChange: () => setValue("suiRatePercent", 0, { shouldDirty: true }),
+                })}>
+                  <option value="0" disabled>Confirm notice year</option>
+                  {taxYears?.map(y => <option key={y.year} value={y.year}>{y.year}</option>)}
+                </Select>
+              </Field>
               <Field
                 label="Illinois SUI Rate %"
                 htmlFor="suiRatePercent"
                 error={errors.suiRatePercent?.message}
                 hint="From your annual IDES rate notice."
               >
-                <NumberInput id="suiRatePercent" step="0.01" min="0" invalid={!!errors.suiRatePercent} {...register("suiRatePercent")} />
+                <NumberInput id="suiRatePercent" step="0.001" min="0" invalid={!!errors.suiRatePercent} {...register("suiRatePercent")} />
               </Field>
               <Field
                 label="SUI Wage Base $"
@@ -215,7 +232,7 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
                 error={errors.suiWageBase?.message}
                 hint="Per employee, per year."
               >
-                <NumberInput id="suiWageBase" step="1" min="0" invalid={!!errors.suiWageBase} {...register("suiWageBase")} />
+                <NumberInput id="suiWageBase" readOnly value={base ?? ""} />
               </Field>
             </div>
 
@@ -248,12 +265,22 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
 function DataManagement() {
   const { data: backups } = useBackups();
   const createBackup = useCreateBackup();
+  const [recovery, setRecovery] = useState("");
+  async function recover(fileName: string) {
+    if (!window.confirm("Create an unencrypted recovery copy for inspection? The current database will stay in use.")) return;
+    try {
+      const result = await callBackend<{ path: string }>("recover_backup_copy", { fileName });
+      setRecovery("Integrity check passed. Recovered copy saved to " + result.path);
+    } catch (error) {
+      setRecovery(error instanceof Error ? error.message : "Recovery failed.");
+    }
+  }
 
   return (
     <section className="flex flex-col gap-4">
       <SectionHeading
         title="Data Management"
-        description="A backup is a consistent snapshot of the payroll database, safe to take while the app is running."
+        description="New daily, manual and pre-payroll backups use your Windows profile for encryption. Recover a copy on this PC under the same account."
       />
 
       <Card className="flex items-center justify-between p-4">
@@ -277,11 +304,15 @@ function DataManagement() {
         </p>
       )}
 
+      {recovery && <p className="break-all text-xs" role="status">{recovery}</p>}
       {backups && backups.length > 0 && (
         <Card className="flex flex-col divide-y divide-outline-variant/60">
-          {backups.slice(0, 6).map((backup) => (
+          {backups.map((backup) => (
             <div key={backup.fullPath} className="flex items-center justify-between px-4 py-2.5">
-              <span className="font-mono text-[12px] text-on-surface">{backup.fileName}</span>
+              <span className="break-all font-mono text-[12px] text-on-surface">{backup.fileName}</span>
+              {backup.fileName.endsWith(".dpapi")
+                ? <Button type="button" size="sm" onClick={() => void recover(backup.fileName)}>Recover copy</Button>
+                : <span className="text-xs text-tertiary">Unencrypted</span>}
               <span className="tabular text-[12px] text-on-surface-variant/70">
                 {formatDate(backup.createdUtc)} · {(backup.sizeBytes / 1024).toFixed(0)} KB
               </span>

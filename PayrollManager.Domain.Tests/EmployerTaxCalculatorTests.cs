@@ -14,7 +14,7 @@ public class EmployerTaxCalculatorTests
     private static readonly FederalTaxRules Rules2026 =
         new StaticFederalTaxRuleProvider().GetFederalRules(2026);
 
-    private static CompanySettings Settings(decimal suiRate = 3.0m, decimal suiWageBase = 13_590m) => new()
+    private static CompanySettings Settings(decimal suiRate = 3.0m, decimal suiWageBase = 14_250m) => new()
     {
         SuiRatePercent = suiRate,
         SuiWageBase = suiWageBase,
@@ -79,7 +79,7 @@ public class EmployerTaxCalculatorTests
     {
         var result = EmployerTaxCalculator.Calculate(
             ficaWages: 3_000m, ytdSocialSecurityWagesPrior: 0m, ytdTotalFicaWagesPrior: 0m,
-            Settings(suiRate: 3.0m, suiWageBase: 13_590m), Rules2026);
+            Settings(suiRate: 3.0m, suiWageBase: 14_250m), Rules2026);
 
         Assert.Equal(90m, result.Sui);   // 3000 * 3.0%
         Assert.Empty(result.Warnings);
@@ -90,9 +90,9 @@ public class EmployerTaxCalculatorTests
     {
         var result = EmployerTaxCalculator.Calculate(
             ficaWages: 3_000m, ytdSocialSecurityWagesPrior: 13_000m, ytdTotalFicaWagesPrior: 13_000m,
-            Settings(suiRate: 3.0m, suiWageBase: 13_590m), Rules2026);
+            Settings(suiRate: 3.0m, suiWageBase: 14_250m), Rules2026);
 
-        Assert.Equal(17.70m, result.Sui);   // 590 remaining * 3.0%
+        Assert.Equal(37.50m, result.Sui);   // 1,250 remaining * 3.0%
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public class EmployerTaxCalculatorTests
     {
         var result = EmployerTaxCalculator.Calculate(
             ficaWages: 3_000m, ytdSocialSecurityWagesPrior: 0m, ytdTotalFicaWagesPrior: 0m,
-            Settings(suiRate: 3.0m, suiWageBase: 13_590m), Rules2026);
+            Settings(suiRate: 3.0m, suiWageBase: 14_250m), Rules2026);
 
         // 186.00 SS + 43.50 Medicare + 18.00 FUTA (3000 * 0.6%) + 90.00 SUI
         Assert.Equal(18m, result.Futa);
@@ -131,7 +131,7 @@ public class EmployerTaxCalculatorTests
             ficaWages: 5_000m,
             ytdSocialSecurityWagesPrior: 184_500m,   // capped: stopped growing
             ytdTotalFicaWagesPrior: 260_000m,        // actual wages paid this year
-            Settings(suiRate: 3.0m, suiWageBase: 13_590m),
+            Settings(suiRate: 3.0m, suiWageBase: 14_250m),
             Rules2026);
 
         Assert.Equal(0m, result.SocialSecurityMatch);   // wage base fully used
@@ -147,5 +147,17 @@ public class EmployerTaxCalculatorTests
             ficaWages: -500m, ytdSocialSecurityWagesPrior: 0m, ytdTotalFicaWagesPrior: 0m, Settings(), Rules2026);
 
         Assert.Equal(0m, result.Total);
+    }
+
+    [Fact]
+    public void Sui_WillNotReuseOldRate_OrLegacyBase()
+    {
+        var settings = Settings(suiRate: 3, suiWageBase: 13590);
+        var next = new StaticFederalTaxRuleProvider().GetFederalRules(2027);
+        var missing = EmployerTaxCalculator.Calculate(2000, 14000, 14000, settings, next);
+        Assert.Equal(0m, missing.Sui);
+        Assert.Contains(missing.Warnings, w => w.Contains("2027"));
+        settings.SuiRateYear = 2027;
+        Assert.Equal(17.76m, EmployerTaxCalculator.Calculate(2000, 14000, 14000, settings, next).Sui);
     }
 }

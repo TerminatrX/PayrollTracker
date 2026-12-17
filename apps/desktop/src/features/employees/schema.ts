@@ -50,6 +50,11 @@ export const employeeFormSchema = z
       .number()
       .min(0, "Withholding can only be added, never reduced."),
 
+    workState: z.string().trim().regex(/^[a-z]{2}$/i, "Enter a two-letter work state."),
+    ilReciprocityFrom: z.string(),
+    ilExtraWithholding: z.coerce.number().min(0),
+    birthYear: z.string().regex(/^([0-9]{4})?$/, "Use a four-digit year."),
+    preTaxCatchUpYear: z.string(),
     ilBasicAllowances: z.coerce.number().int().min(0, "Cannot be negative."),
     ilAdditionalAllowances: z.coerce.number().int().min(0, "Cannot be negative."),
 
@@ -124,6 +129,11 @@ export const EMPTY_EMPLOYEE_FORM: EmployeeFormInput = {
   w4OtherIncome: 0,
   w4Deductions: 0,
   w4ExtraWithholding: 0,
+  workState: "IL",
+  ilReciprocityFrom: "",
+  ilExtraWithholding: 0,
+  birthYear: "",
+  preTaxCatchUpYear: "",
   ilBasicAllowances: 0,
   ilAdditionalAllowances: 0,
   streetAddress: "",

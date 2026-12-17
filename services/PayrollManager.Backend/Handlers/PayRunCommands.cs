@@ -54,7 +54,7 @@ public sealed class PayRunCommands
         // Base the next period on the most recent NON-voided run.
         var lastRun = await db.PayRuns
             .Where(r => r.Status != PayRunStatus.Voided)
-            .OrderByDescending(r => r.PayDate)
+            .OrderByDescending(r => r.PayDate).ThenByDescending(r => r.Id)
             .FirstOrDefaultAsync(ct);
 
         var next = PayPeriodCalculator.CalculateNextPeriod(lastRun, frequency);
@@ -120,10 +120,14 @@ public sealed class PayRunCommands
         {
             var preview = await runs.PreviewAsync(
                 request.Draft.ToDomain(),
-                request.Employees.Select(e => e.ToDomain()).ToList(),
+                request.Employees.Select(e => e.ToDomain(request.Draft)).ToList(),
                 ct);
 
             return PayRunPreviewDto.From(preview);
+        }
+        catch (Domain.Services.Tax.TaxRulesNotAvailableException ex)
+        {
+            throw RpcException.BusinessRule(ex.Message);
         }
         catch (PayRunPostingException ex)
         {
@@ -140,14 +144,20 @@ public sealed class PayRunCommands
 
         try
         {
+            ProtectedBackups.EnsureDaily();
+            ProtectedBackups.Create("pre-post");
             var posted = await runs.PostAsync(
                 request.Draft.ToDomain(),
-                request.Employees.Select(e => e.ToDomain()).ToList(),
+                request.Employees.Select(e => e.ToDomain(request.Draft)).ToList(),
                 request.CalculationHash,
                 Environment.UserName,
                 ct);
 
             return await BuildSummaryAsync(db, posted.Id, ct);
+        }
+        catch (Domain.Services.Tax.TaxRulesNotAvailableException ex)
+        {
+            throw RpcException.BusinessRule(ex.Message);
         }
         catch (PayRunPostingException ex)
         {
@@ -165,6 +175,7 @@ public sealed class PayRunCommands
 
         try
         {
+            ProtectedBackups.Create("pre-void");
             await runs.VoidAsync(request.PayRunId, request.Reason, Environment.UserName, ct);
             return await BuildSummaryAsync(db, request.PayRunId, ct);
         }
